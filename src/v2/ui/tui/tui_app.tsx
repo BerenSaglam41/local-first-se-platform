@@ -8,7 +8,6 @@ import { ScreenManager, TuiScreenType } from './managers/screen_manager.js';
 import { StartupScreen } from './components/StartupScreen.js';
 import { RuntimeSelector } from './components/RuntimeSelector.js';
 import { MainMenu } from './components/MainMenu.js';
-import { NewProjectPrompt } from './components/NewProjectPrompt.js';
 import { ProjectExecutionScreen } from './components/ProjectExecutionScreen.js';
 import { TabHeader, SeOsTabType } from './components/tabs/TabHeader.js';
 import { DashboardTab } from './components/tabs/DashboardTab.js';

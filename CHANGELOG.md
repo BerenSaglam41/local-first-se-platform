@@ -6,6 +6,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 
+## [v2.0.0-m29.8] - 2026-07-27
+
+### Fixed (M29.1 Fix #8: Project Creation Flow Unification)
+- Removed obsolete orphaned `NewProjectPrompt.tsx` component and its import in `tui_app.tsx`.
+- Consolidated all new project creation flows exclusively into `ProjectWizard.tsx`.
+
+
 ## [v2.0.0-m29.7] - 2026-07-27
 
 ### Fixed (M29.1 Fix #4: Gemini CLI Integration & Non-Interactive Directory Approval)
