@@ -6,6 +6,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 
+## [v2.0.0-m29.9] - 2026-07-27
+
+### Added & Verified (All-Antigravity Workforce Execution Test & Architecture Analysis)
+- Added test suite `tests/v2/test_antigravity_all_workers_project.test.ts` verifying end-to-end execution when all 5 workforce employees (Alice, Bob, Charlie, Diana, Eve) are assigned to `plugin-antigravity`.
+- Verified full project lifecycle orchestration, task graph topological batching, worktree isolation, non-interactive execution flags (`--dangerously-skip-permissions`), and `REPORT.md` generation.
+
+
 ## [v2.0.0-m29.8] - 2026-07-27
 
 ### Fixed (M29.1 Fix #8: Project Creation Flow Unification)
