@@ -46,10 +46,13 @@ export class WorkerStore {
   }
 
   findBySkill(capability: string, excludeIds: Set<string> = new Set()): Worker | undefined {
-    const wanted = capability.toLowerCase();
+    const wanted = capability.toLowerCase().replace(/[_-]/g, ' ');
     return this.list()
       .filter((worker) => !excludeIds.has(worker.id))
-      .filter((worker) => worker.skills.some((skill) => skill === wanted || skill.includes(wanted) || wanted.includes(skill)))
+      .filter((worker) => worker.skills.some((skill) => {
+        const normalized = skill.toLowerCase().replace(/[_-]/g, ' ');
+        return normalized === wanted || normalized.includes(wanted) || wanted.includes(normalized);
+      }))
       .sort((a, b) => Number(a.isBusy) - Number(b.isBusy))[0];
   }
 

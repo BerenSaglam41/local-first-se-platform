@@ -25,6 +25,7 @@ import {
   installImpeccableSkill,
   shouldUseImpeccableFrontendSkill,
 } from './impeccable_frontend_skill';
+import { installWorkerSkills } from './worker_skill_manifest';
 
 /**
  * Delegates all reasoning to ReasoningCoordinator, which is also where the assigned worker's
@@ -71,6 +72,7 @@ export class WorkerExecutionEngine extends EventEmitter {
       status = 'REASONING';
       const memoryScopeId = request.projectId || request.missionId;
       const worker = this.workerStore?.get(request.workerId);
+      installWorkerSkills(workspacePath, worker);
       if (shouldUseImpeccableFrontendSkill(worker, request.goal)) {
         installImpeccableSkill(workspacePath);
       }

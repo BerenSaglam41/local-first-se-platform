@@ -25,9 +25,9 @@ export interface DefaultProviderOverrides {
 
 const DEFAULT_ROLE_PROVIDER_MAP: Array<{ match: RegExp; pluginId: string }> = [
   { match: /architect/i, pluginId: 'plugin-claude-code' },
-  { match: /backend/i, pluginId: 'plugin-codex-cli' },
+  { match: /software engineer|backend/i, pluginId: 'plugin-codex-cli' },
   { match: /frontend/i, pluginId: 'plugin-claude-code' },
-  { match: /qa|quality/i, pluginId: 'plugin-gemini-cli' },
+  { match: /security|reliability|qa|quality/i, pluginId: 'plugin-antigravity' },
   { match: /doc/i, pluginId: 'plugin-antigravity' },
   // There is no separate OpenAI CLI: Codex is OpenAI's supported terminal surface. Research
   // therefore uses Claude unless the CEO explicitly assigns another installed provider.
