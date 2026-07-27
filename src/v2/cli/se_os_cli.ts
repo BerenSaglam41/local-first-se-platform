@@ -5,6 +5,7 @@ import {
   registerDefaultProviders,
   resolveDefaultProviderIdForRole,
 } from '../application/providers/default_provider_bootstrap.js';
+import { WorkspaceRetentionService, WorkspaceRetentionCandidate } from '../application/workspace/workspace_retention_service.js';
 import React from 'react';
 
 export type SeOsCliProviderOverrides = DefaultProviderOverrides;
@@ -350,6 +351,28 @@ export class SeOsCli {
   async workspaceDestroy(workspaceId: string): Promise<void> {
     const ok = this.kernel.getWorkspaceEngine().destroyWorkspace(workspaceId);
     console.log(ok ? `✔ Destroyed workspace '${workspaceId}'` : `✖ Failed to destroy workspace '${workspaceId}'`);
+  }
+
+  /** Reports (and, only with `dryRun: false`, actually deletes) COMPLETED/FAILED project
+   * workspaces older than `retentionDays`. Defaults to `dryRun: true` — a destructive sweep must
+   * never run silently; the caller has to explicitly opt into real deletion. */
+  async workspaceGc(retentionDays: number = 7, dryRun: boolean = true): Promise<WorkspaceRetentionCandidate[]> {
+    const service = new WorkspaceRetentionService(this.kernel.getWorkforceRepository(), this.kernel.getWorkspaceEngine());
+    const candidates = await service.sweep(retentionDays, dryRun);
+    if (candidates.length === 0) {
+      console.log(`✔ No project workspaces older than ${retentionDays} day(s) found.`);
+    } else {
+      for (const c of candidates) {
+        console.log(
+          dryRun
+            ? `○ [dry-run] would delete '${c.projectId}' (${c.status}, last updated ${c.updatedAt})`
+            : c.deleted
+              ? `✔ Deleted workspace for project '${c.projectId}' (${c.status}, last updated ${c.updatedAt})`
+              : `✖ Could not delete workspace for project '${c.projectId}' (already gone?)`
+        );
+      }
+    }
+    return candidates;
   }
 
   async workerStart(id: string): Promise<void> {

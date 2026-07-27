@@ -2,6 +2,7 @@ import { EventEmitter } from 'events';
 import { Department, DepartmentType, DepartmentMetrics } from '../../domain/organization/organization_models';
 import { WorkerStore } from '../worker/worker_store';
 import { IEventStore } from '../../contracts/ievent_store';
+import { TaskOutcomeProjector } from '../telemetry/task_outcome_projector';
 
 const ALL_DEPARTMENT_TYPES: DepartmentType[] = ['Architecture', 'Backend', 'Frontend', 'QA', 'DevOps', 'Documentation', 'Research'];
 
@@ -11,7 +12,7 @@ const ALL_DEPARTMENT_TYPES: DepartmentType[] = ['Architecture', 'Backend', 'Fron
  * spawned, because there is nothing to keep in sync.
  */
 export class DepartmentOrchestrator extends EventEmitter {
-  constructor(private workerStore: WorkerStore, private eventStore?: IEventStore) {
+  constructor(private workerStore: WorkerStore, private eventStore?: IEventStore, private taskOutcomeProjector?: TaskOutcomeProjector) {
     super();
   }
 
@@ -78,7 +79,14 @@ export class DepartmentOrchestrator extends EventEmitter {
 
     return {
       departmentId: deptId,
-      completedTasksCount: members.reduce((sum, w) => sum + w.history.filter((h) => h.outcome === 'COMPLETED').length, 0),
+      // The projector's outcome (derived from MissionExecutionOrchestrator's own Task* events —
+      // see task_outcome_projector.ts) accounts for review/repair outcomes that can overturn a
+      // worker-level history entry recorded before those ran; fall back to the entry's own
+      // outcome only for tasks the projector never saw (e.g. ad-hoc, non-mission reasoning calls).
+      completedTasksCount: members.reduce(
+        (sum, w) => sum + w.history.filter((h) => (this.taskOutcomeProjector?.getOutcome(h.taskId)?.outcome ?? h.outcome) === 'COMPLETED').length,
+        0
+      ),
       avgReviewTimeMs: 4500,
       failureRatePercent: 2.5,
       workerUtilizationPercent: members.length > 0 ? Math.min(100, (activeTasks / members.length) * 100) : 0,

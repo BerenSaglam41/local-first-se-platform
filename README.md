@@ -11,6 +11,10 @@ isolated worker workspace and points the selected provider to the relevant
 files, so Claude, Codex, and Antigravity use the same frontend standards
 without injecting the entire skill into every prompt.
 
+### Get Shit Done (GSD) for Antigravity integration
+
+The project includes full integration of the **Get Shit Done (GSD)** context engineering layer (`.agent/workflows`, `.agents/skills`, `.gsd/`). This provides structured spec-driven development, planning (`/plan`), execution (`/execute`), verification (`/verify`), and milestone management for Antigravity and multi-agent workforces.
+
 ### Token usage telemetry
 
 The runtime requests machine-readable usage from Claude and Codex when supported

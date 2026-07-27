@@ -117,6 +117,12 @@ export class WorkspaceEngine extends EventEmitter {
       execFileSync('git', ['init', '-q'], { cwd: repositoryPath, stdio: 'ignore' });
       execFileSync('git', ['config', 'user.name', 'SE-OS Project'], { cwd: repositoryPath, stdio: 'ignore' });
       execFileSync('git', ['config', 'user.email', 'se-os@localhost'], { cwd: repositoryPath, stdio: 'ignore' });
+      // .se-worktrees/ is SE-OS's own internal per-worker Git worktree bookkeeping, never project
+      // content — exclude it via .git/info/exclude (a local, non-committed ignore) rather than
+      // the project's own .gitignore, since a worker regenerating .gitignore from scratch later
+      // (real generated projects do exactly this) would otherwise silently undo the exclusion and
+      // leave it showing up as permanent untracked noise in every `git status` a real user runs.
+      fs.appendFileSync(path.join(repositoryPath, '.git', 'info', 'exclude'), '\n.se-worktrees/\n');
       execFileSync('git', ['add', '-A'], { cwd: repositoryPath, stdio: 'ignore' });
       execFileSync('git', ['commit', '--allow-empty', '-m', 'SE-OS project baseline'], { cwd: repositoryPath, stdio: 'ignore' });
     } catch (error: any) {
@@ -142,6 +148,25 @@ export class WorkspaceEngine extends EventEmitter {
 
     this.activeWorkspaces.delete(workspaceId);
     this.emitEvent('WorkspaceDestroyed', workspaceId, {});
+    return true;
+  }
+
+  /** Same real deletion as destroyWorkspace(), but restart-safe: it does not depend on
+   * `activeWorkspaces`, which is in-memory only and always empty on a fresh process — the map a
+   * prior process populated is gone the moment that process exits, so destroyWorkspace() alone
+   * can never clean up a project workspace from an earlier run. This derives the path the same
+   * deterministic way createProjectWorkspace() built it (`project-<projectId>`), so a retention
+   * sweep that only has WorkforceRepository's persisted project records (survives restarts) can
+   * still actually delete the real directory on disk. */
+  destroyProjectWorkspace(projectId: string): boolean {
+    const workspaceId = `project-${projectId}`;
+    const isolatedPath = path.join(this.baseDir, workspaceId);
+    if (!fs.existsSync(isolatedPath)) return false;
+
+    fs.rmSync(isolatedPath, { recursive: true, force: true });
+    this.activeWorkspaces.delete(workspaceId);
+    this.projectGitManagers.delete(isolatedPath);
+    this.emitEvent('WorkspaceDestroyed', workspaceId, { projectId });
     return true;
   }
 

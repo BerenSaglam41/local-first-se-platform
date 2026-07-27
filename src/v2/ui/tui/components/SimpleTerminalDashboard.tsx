@@ -54,7 +54,10 @@ export const SimpleTerminalDashboard: React.FC<SimpleTerminalDashboardProps> = (
           : session
             ? 'TAMAMLANDI'
             : 'BEKLİYOR';
-    const task = (worker.currentTaskTitle || session?.prompt || 'Yeni görev bekliyor').replace(/\s+/g, ' ').slice(0, 120);
+    // Prefer the provider's real response over the prompt that was sent to it — a worker's own
+    // task/system prompt is not "what it did," and showing it back as if it were made the
+    // TAMAMLANDI/HATA lines look like real output when they were only ever the outgoing request.
+    const task = (worker.currentTaskTitle || session?.finalResponse || session?.prompt || 'Yeni görev bekliyor').replace(/\s+/g, ' ').slice(0, 120);
     return { worker, state, task: state === 'BLOKLANDI' ? 'Önceki görev başarısız; bu worker başlatılmadı' : task };
   });
 

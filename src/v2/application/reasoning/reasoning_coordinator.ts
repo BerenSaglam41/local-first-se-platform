@@ -166,7 +166,12 @@ export class ReasoningCoordinator extends EventEmitter {
         errors: execRes.success ? [] : [execRes.error || 'Execution error'],
       };
 
-      worker?.completeExecution(execRes.success ? 'COMPLETED' : 'FAILED', { durationMs, tokenUsage, tokenUsageDetails });
+      worker?.completeExecution(execRes.success ? 'COMPLETED' : 'FAILED', {
+        durationMs,
+        tokenUsage,
+        tokenUsageDetails,
+        responseSnippet: (execRes.output || '').trim().replace(/\s+/g, ' ').slice(0, 300) || undefined,
+      });
 
       this.emitEvent(execRes.success ? 'ReasoningCompleted' : 'ReasoningFailed', request.requestId, {
         durationMs,

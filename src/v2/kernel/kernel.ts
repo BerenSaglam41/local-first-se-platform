@@ -42,6 +42,7 @@ import { DefaultProjectLifecycleStrategy } from '../application/project/project_
 import { ProjectLifecycleOrchestrator } from '../application/project/project_lifecycle_orchestrator';
 import { VerificationPipeline } from '../application/verification/verification_pipeline';
 import { TelemetryAggregator } from '../application/telemetry/telemetry_aggregator';
+import { TaskOutcomeProjector } from '../application/telemetry/task_outcome_projector';
 import * as fs from 'fs';
 import { SqliteWorkforceRepository } from '../infrastructure/storage/sqlite_workforce_repository';
 
@@ -55,6 +56,12 @@ export class Kernel implements IKernel {
     const dbPath = './se_company.db';
     const eventStore = new SqliteEventStore(dbPath);
     await eventStore.connect();
+
+    // Rebuilds task outcomes from the real, persisted event log (replayAll) before anything reads
+    // a snapshot, so a fresh process restart never briefly reports a stale/empty view of tasks
+    // that actually finished (see ADR-0013 / task_outcome_projector.ts).
+    const taskOutcomeProjector = new TaskOutcomeProjector(eventStore);
+    await taskOutcomeProjector.whenReady();
 
     const sharedMemory = new SqliteSharedMemory(dbPath);
     await sharedMemory.connect();
@@ -88,7 +95,7 @@ export class Kernel implements IKernel {
     );
     const mergeEngine = new MergeEngine(eventStore);
     const mergeQueue = new MergeQueue(eventStore);
-    const departmentOrchestrator = new DepartmentOrchestrator(workerStore, eventStore);
+    const departmentOrchestrator = new DepartmentOrchestrator(workerStore, eventStore, taskOutcomeProjector);
     const missionDecomposer = new MissionDecomposer(eventStore);
     const taskAssignmentEngine = new TaskAssignmentEngine(departmentOrchestrator, eventStore);
     const missionEngine = new MissionEngine(eventStore, pluginManager.getCapabilityRegistry(), departmentOrchestrator, missionDecomposer, taskAssignmentEngine);
@@ -133,7 +140,9 @@ export class Kernel implements IKernel {
       verificationPipeline,
       workerStore,
       providerRegistry,
-      workerTerminalLog
+      workerTerminalLog,
+      undefined,
+      taskOutcomeProjector
     );
 
     supervisor.startSupervision();
@@ -174,6 +183,7 @@ export class Kernel implements IKernel {
     this.container.registerSingleton<ProjectLifecycleOrchestrator>('ProjectLifecycleOrchestrator', projectLifecycleOrchestrator);
     this.container.registerSingleton<VerificationPipeline>('VerificationPipeline', verificationPipeline);
     this.container.registerSingleton<TelemetryAggregator>('TelemetryAggregator', telemetryAggregator);
+    this.container.registerSingleton<TaskOutcomeProjector>('TaskOutcomeProjector', taskOutcomeProjector);
     this.container.registerSingleton<ProviderRegistry>('ProviderRegistry', providerRegistry);
 
     if (fs.existsSync(configPath)) {
@@ -304,6 +314,10 @@ export class Kernel implements IKernel {
     return this.container.resolve<WorkspaceEngine>('WorkspaceEngine');
   }
 
+  getWorkforceRepository(): SqliteWorkforceRepository {
+    return this.container.resolve<SqliteWorkforceRepository>('WorkforceRepository');
+  }
+
   getCollaborationEngine(): CollaborationEngine {
     return this.container.resolve<CollaborationEngine>('CollaborationEngine');
   }
@@ -417,6 +431,10 @@ export class Kernel implements IKernel {
 
   getTelemetryAggregator(): TelemetryAggregator {
     return this.container.resolve<TelemetryAggregator>('TelemetryAggregator');
+  }
+
+  getTaskOutcomeProjector(): TaskOutcomeProjector {
+    return this.container.resolve<TaskOutcomeProjector>('TaskOutcomeProjector');
   }
 
   getProviderRegistry(): ProviderRegistry {

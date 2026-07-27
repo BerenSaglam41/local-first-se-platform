@@ -27,6 +27,10 @@ export interface WorkerTaskHistoryEntry {
   timestamp: string;
   durationMs?: number;
   filesTouched?: string[];
+  /** Real, truncated tail of the provider's actual response text (never the outgoing prompt) —
+   * the one place a UI can show "what did this worker actually say" instead of re-displaying
+   * what it was asked to do. */
+  responseSnippet?: string;
 }
 
 /** The one thing a worker can be doing right now. A worker has at most one of these — see
@@ -100,7 +104,7 @@ export class Worker {
     this.processState = 'BUSY';
   }
 
-  completeExecution(outcome: WorkerTaskOutcome, opts: { durationMs: number; filesTouched?: string[]; tokenUsage?: number; tokenUsageDetails?: import('../../application/telemetry/token_usage').TokenUsageDetails }): void {
+  completeExecution(outcome: WorkerTaskOutcome, opts: { durationMs: number; filesTouched?: string[]; tokenUsage?: number; tokenUsageDetails?: import('../../application/telemetry/token_usage').TokenUsageDetails; responseSnippet?: string }): void {
     const execution = this.activeExecution;
     if (!execution) return;
 
@@ -125,9 +129,21 @@ export class Worker {
       timestamp: new Date().toISOString(),
       durationMs: opts.durationMs,
       filesTouched: opts.filesTouched,
+      responseSnippet: opts.responseSnippet,
     });
     if (this.history.length > MAX_HISTORY_PER_WORKER) {
       this.history.length = MAX_HISTORY_PER_WORKER;
+    }
+  }
+
+  /** Corrects the just-recorded outcome when a caller's own later check (e.g. the provider
+   * returned no usable file blocks) determines the execution actually failed, despite the
+   * plugin call itself exiting 0. Only touches the entry for the same task, and only the most
+   * recent one — never rewrites unrelated history. */
+  reviseLastOutcome(taskId: string, outcome: WorkerTaskOutcome): void {
+    const lastEntry = this.history[0];
+    if (lastEntry && lastEntry.taskId === taskId) {
+      lastEntry.outcome = outcome;
     }
   }
 }

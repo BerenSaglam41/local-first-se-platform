@@ -21,7 +21,8 @@ export class MissionExecutionOrchestrator extends EventEmitter {
   private plans = new Map<string, MissionExecutionPlan>();
   private reportsByMission = new Map<string, Record<string, any>>();
   private reviewRepairAttempts = new Map<string, number>();
-  private readonly maxReviewRepairAttempts = 3;
+  private readonly defaultMaxReviewRepairAttempts = 3;
+  private policies = new Map<string, MissionExecutionPolicy>();
   private reviewRunner?: (request: { taskId: string; missionId: string; reviewerId: string; developerId: string; workspacePath: string; goal: string }) => Promise<{ approved: boolean; feedback: string; raw: string }>;
   private defaultPolicy: MissionExecutionPolicy = {
     maxParallelWorkers: 3,
@@ -54,6 +55,7 @@ export class MissionExecutionOrchestrator extends EventEmitter {
     policy.workspacePath = plan.workspacePath || policy.workspacePath;
     policy.projectId = plan.projectId || policy.projectId;
     const missionId = plan.missionId;
+    this.policies.set(missionId, policy);
 
     const state: MissionExecutionState = {
       missionId,
@@ -233,14 +235,21 @@ export class MissionExecutionOrchestrator extends EventEmitter {
             if (!reviewApproved) {
               task.status = 'FAILED';
               await this.persistTask(task, missionId, plan.projectId, 'FAILED');
-              state.failedTaskIds.push(task.id);
+              // A rejected review that exhausted retryTaskAfterReview's own repair attempts
+              // already recorded this task as failed there (see its own duplicate guard) before
+              // this awaited rejectReview() call returned — do not double-count it here.
+              if (!state.failedTaskIds.includes(task.id)) state.failedTaskIds.push(task.id);
               this.emitEvent('TaskReviewGateFailed', task.id, { missionId, reviewerId: reviewer?.assignedWorkerId });
               return;
             }
 
             task.status = 'COMPLETED';
             await this.persistTask(task, missionId, plan.projectId, 'COMPLETED');
-            state.completedTaskIds.push(task.id);
+            // A rejected-then-repaired review already recorded this task as completed inside
+            // retryTaskAfterReview (see TaskAutoRepaired) before the awaited rejectReview() call
+            // above returned — do not double-count it here, or allCompleted's length check below
+            // silently miscounts the mission as unfinished even though every task really succeeded.
+            if (!state.completedTaskIds.includes(task.id)) state.completedTaskIds.push(task.id);
             completedSet.add(task.id);
 
             this.emitEvent('TaskExecutionCompleted', task.id, {
@@ -387,22 +396,35 @@ export class MissionExecutionOrchestrator extends EventEmitter {
     const repairKey = `${missionId}:${taskId}`;
     const attempts = (this.reviewRepairAttempts.get(repairKey) || 0) + 1;
     this.reviewRepairAttempts.set(repairKey, attempts);
-    if (attempts > this.maxReviewRepairAttempts) {
+    const maxAttempts = this.policies.get(missionId)?.maxReviewRepairAttempts ?? this.defaultMaxReviewRepairAttempts;
+    if (attempts > maxAttempts) {
       task.status = 'FAILED';
       if (!state.failedTaskIds.includes(taskId)) state.failedTaskIds.push(taskId);
       this.emitEvent('TaskAutoRepairBlocked', taskId, {
         missionId,
         reviewerId,
         attempts: attempts - 1,
-        reason: `Maximum review repair attempts (${this.maxReviewRepairAttempts}) reached`,
+        reason: `Maximum review repair attempts (${maxAttempts}) reached`,
       });
       return;
     }
 
+    // A repair attempt is a real code change and must go through the same real isolation as the
+    // original attempt (a fresh worktree, merged only on success) — writing straight into
+    // plan.workspacePath here (as this used to) bypassed that entirely: the repaired files landed
+    // directly in the shared main checkout, uncommitted, with no worktree and no merge. That left
+    // the main checkout permanently dirty after any repair, which then made a completely
+    // unrelated LATER task's legitimate worktree merge fail with a real
+    // "local changes would be overwritten" Git error the moment it touched an overlapping file —
+    // discovered via a real end-to-end run, not a unit test (see review_repair_loop.test.ts, which
+    // never exercised this because its plans aren't backed by a real Git repo).
+    const taskWorktree = this.workspaceEngine?.createTaskWorktree(plan.workspacePath || '', task.assignedWorkerId || 'unassigned', missionId);
+    const executionWorkspacePath = taskWorktree?.worktreePath || plan.workspacePath;
+
     const scheduler = new TaskScheduler(this.dispatcher);
     const result = await scheduler.scheduleTask(task, missionId, {
-      ...this.defaultPolicy,
-      workspacePath: plan.workspacePath,
+      ...(this.policies.get(missionId) || this.defaultPolicy),
+      workspacePath: executionWorkspacePath,
       projectId: plan.projectId,
       contextPackage: {
         reviewFeedback: feedback,
@@ -416,18 +438,36 @@ export class MissionExecutionOrchestrator extends EventEmitter {
       : undefined;
     this.reportsByMission.get(missionId)![taskId] = report ? { ...report, verification } : report;
 
+    const discardWorktree = () => {
+      if (taskWorktree && this.workspaceEngine) this.workspaceEngine.removeTaskWorktree(plan.workspacePath!, taskWorktree.worktreeId);
+    };
+
     if (result.success && report?.status === 'COMPLETED' && verification?.success) {
       const review = this.reviewRunner
-        ? await this.reviewRunner({ taskId, missionId, reviewerId, developerId: task.assignedWorkerId || 'unknown', workspacePath: plan.workspacePath || '', goal: task.description || task.title })
+        ? await this.reviewRunner({ taskId, missionId, reviewerId, developerId: task.assignedWorkerId || 'unknown', workspacePath: executionWorkspacePath || '', goal: task.description || task.title })
         : { approved: true, feedback: 'Auto-repair passed verification.', raw: '' };
       if (review.approved) {
-        task.status = 'COMPLETED';
-        await this.persistTask(task, missionId, plan.projectId, 'COMPLETED');
-        if (!state.completedTaskIds.includes(taskId)) state.completedTaskIds.push(taskId);
-        state.failedTaskIds = state.failedTaskIds.filter((id) => id !== taskId);
-        await this.collaborationEngine?.approveReview(taskId, reviewerId, missionId, review.feedback);
-        this.emitEvent('TaskAutoRepaired', taskId, { missionId, reviewerId, feedback: review.feedback, attempt: attempts });
+        // Only now — after the reviewer actually approved the repair — merge it into the shared
+        // workspace, exactly like the original (non-repair) execution path does.
+        const merge = taskWorktree && this.workspaceEngine
+          ? this.workspaceEngine.commitAndMergeTaskWorktree(plan.workspacePath!, taskWorktree.worktreeId, `SE-OS: repair ${taskId} (attempt ${attempts})`)
+          : { success: true };
+        if (merge.success) {
+          task.status = 'COMPLETED';
+          await this.persistTask(task, missionId, plan.projectId, 'COMPLETED');
+          if (!state.completedTaskIds.includes(taskId)) state.completedTaskIds.push(taskId);
+          state.failedTaskIds = state.failedTaskIds.filter((id) => id !== taskId);
+          await this.collaborationEngine?.approveReview(taskId, reviewerId, missionId, review.feedback);
+          this.emitEvent('TaskAutoRepaired', taskId, { missionId, reviewerId, feedback: review.feedback, attempt: attempts });
+        } else {
+          discardWorktree();
+          task.status = 'FAILED';
+          await this.persistTask(task, missionId, plan.projectId, 'FAILED');
+          if (!state.failedTaskIds.includes(taskId)) state.failedTaskIds.push(taskId);
+          this.emitEvent('TaskAutoRepairFailed', taskId, { missionId, reviewerId, errors: [merge.error || 'Git merge failed after approved repair'] });
+        }
       } else {
+        discardWorktree();
         // rejectReview invokes the same repair handler again, bounded by maxReviewRepairAttempts.
         await this.collaborationEngine?.rejectReview(taskId, reviewerId, missionId, review.feedback);
         const recovered = this.collaborationEngine?.getReviewWorkflow().getReview(taskId)?.status === 'APPROVED';
@@ -439,6 +479,7 @@ export class MissionExecutionOrchestrator extends EventEmitter {
         this.emitEvent('TaskAutoRepairReviewRejected', taskId, { missionId, reviewerId, feedback: review.feedback, attempt: attempts });
       }
     } else {
+      discardWorktree();
       task.status = 'FAILED';
       await this.persistTask(task, missionId, plan.projectId, 'FAILED');
       if (!state.failedTaskIds.includes(taskId)) state.failedTaskIds.push(taskId);

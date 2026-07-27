@@ -33,6 +33,7 @@ export class SqliteEventStore implements IEventStore {
         payload TEXT NOT NULL
       );
       CREATE INDEX IF NOT EXISTS idx_aggregate ON domain_events_v2(aggregate_id);
+      CREATE INDEX IF NOT EXISTS idx_event_type ON domain_events_v2(event_type);
     `);
 
     return this.db;
@@ -102,6 +103,27 @@ export class SqliteEventStore implements IEventStore {
     if (this.isClosed) return;
     const db = await this.connect();
     const rows = await db.all<any[]>(`SELECT * FROM domain_events_v2 ORDER BY timestamp ASC`);
+    for (const r of rows) {
+      handler({
+        eventId: r.event_id,
+        aggregateId: r.aggregate_id,
+        eventType: r.event_type,
+        version: r.version,
+        timestamp: r.timestamp,
+        actorId: r.actor_id,
+        payload: JSON.parse(r.payload),
+      });
+    }
+  }
+
+  async replayByEventTypes(eventTypes: string[], handler: (event: DomainEvent) => void): Promise<void> {
+    if (this.isClosed || eventTypes.length === 0) return;
+    const db = await this.connect();
+    const placeholders = eventTypes.map(() => '?').join(', ');
+    const rows = await db.all<any[]>(
+      `SELECT * FROM domain_events_v2 WHERE event_type IN (${placeholders}) ORDER BY timestamp ASC`,
+      eventTypes
+    );
     for (const r of rows) {
       handler({
         eventId: r.event_id,

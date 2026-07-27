@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Box, Text } from 'ink';
+import { Box, Text, useInput } from 'ink';
 import TextInput from 'ink-text-input';
 import { TelemetrySnapshot } from '../../../../contracts/itelemetry_aggregator';
 import { Kernel } from '../../../../kernel/kernel';
@@ -12,6 +12,9 @@ export interface ChatSubmitResult {
 interface ChatTabProps {
   snapshot: TelemetrySnapshot;
   onSubmitChatGoal: (chatPrompt: string) => Promise<ChatSubmitResult>;
+  messages: ChatMessage[];
+  onMessagesChange: React.Dispatch<React.SetStateAction<ChatMessage[]>>;
+  onExitChat: () => void;
   kernel?: Kernel;
 }
 
@@ -23,12 +26,12 @@ export interface ChatMessage {
   pending?: boolean;
 }
 
-export const ChatTab: React.FC<ChatTabProps> = ({ snapshot, onSubmitChatGoal, kernel }) => {
-  const [messages, setMessages] = useState<ChatMessage[]>([
-    { id: 'm1', sender: 'SYSTEM', text: 'SE-OS Interactive Chat Session Ready. Type any feature request to evolve project.', timestamp: new Date().toLocaleTimeString() },
-  ]);
+export const ChatTab: React.FC<ChatTabProps> = ({ snapshot, onSubmitChatGoal, messages, onMessagesChange, onExitChat, kernel }) => {
   const [inputVal, setInputVal] = useState<string>('');
   const [submitting, setSubmitting] = useState(false);
+  useInput((_input: string, key: any) => {
+    if (key.escape) onExitChat();
+  });
   const teamMessages = kernel
     ? kernel.getWorkerStore().list().flatMap((worker) => kernel.getCollaborationEngine().getInbox(worker.id).map((message) => ({ ...message, recipientName: worker.name }))).slice(-8)
     : [];
@@ -53,7 +56,7 @@ export const ChatTab: React.FC<ChatTabProps> = ({ snapshot, onSubmitChatGoal, ke
       pending: true,
     };
 
-    setMessages((prev) => [...prev, userMsg, pendingMsg]);
+    onMessagesChange((prev) => [...prev, userMsg, pendingMsg]);
     setInputVal('');
     setSubmitting(true);
 
@@ -61,7 +64,7 @@ export const ChatTab: React.FC<ChatTabProps> = ({ snapshot, onSubmitChatGoal, ke
     // "Bob is executing..." line generated before any work actually happened.
     onSubmitChatGoal(text)
       .then((result) => {
-        setMessages((prev) =>
+        onMessagesChange((prev) =>
           prev.map((m) =>
             m.id === pendingId
               ? { ...m, text: result.summary, pending: false }
@@ -70,7 +73,7 @@ export const ChatTab: React.FC<ChatTabProps> = ({ snapshot, onSubmitChatGoal, ke
         );
       })
       .catch((error: any) => {
-        setMessages((prev) =>
+        onMessagesChange((prev) =>
           prev.map((m) =>
             m.id === pendingId
               ? { ...m, text: `Chat execution error: ${error?.message || 'Unknown error'}`, pending: false }

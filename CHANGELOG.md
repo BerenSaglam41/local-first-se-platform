@@ -5,6 +5,14 @@ All notable changes to the Local-First AI Software Engineering Operating System 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+
+## [v2.0.0-m29.5] - 2026-07-27
+
+### Added (Get Shit Done for Antigravity Framework & Skills)
+- Installed and integrated Get Shit Done (GSD) for Antigravity context engineering framework.
+- Added GSD workflows under `.agent/workflows` (including `/new-project`, `/plan`, `/execute`, `/verify`, `/discuss-phase`, `/sprint`, etc.).
+- Added GSD core skills under `.agents/skills` (codebase-mapper, context-compressor, context-fetch, context-health-monitor, debugger, empirical-validation, executor, plan-checker, planner, token-budget, verifier).
+- Added GSD templates and configuration files (`.gsd/`, `PROJECT_RULES.md`, `GSD-STYLE.md`, `model_capabilities.yaml`).
 ## [v2.0.0-m29.4] - 2026-07-27
 
 ### Changed (Workforce Clarity)

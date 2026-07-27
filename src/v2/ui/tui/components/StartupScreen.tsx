@@ -33,7 +33,7 @@ export const StartupScreen: React.FC<StartupScreenProps> = ({ snapshot, onContin
           <Box key={provider.id} gap={1}>
             {provider.installed ? (
               <Text color={provider.authentication === 'AUTHENTICATED' ? 'green' : 'yellow'}>
-                [✓] {provider.name} ({provider.version}) - CLI installed / auth: {provider.authentication || 'UNKNOWN'}
+                [✓] {provider.name} ({provider.version}) - CLI installed / {provider.authentication === 'UNKNOWN' ? 'login status unavailable' : `auth: ${provider.authentication}`}
               </Text>
             ) : (
               <Text color="gray">[✗] {provider.name} - Not Found (install the CLI and login locally)</Text>

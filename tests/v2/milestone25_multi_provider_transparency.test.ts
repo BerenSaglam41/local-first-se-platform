@@ -25,10 +25,9 @@ describe('SE-OS v2.0 Milestone 25 — Multi-Provider AI Team & Workspace Transpa
     await registerDefaultProviders(kernel, createSafeTestProviderOverrides());
 
     const providers = kernel.getProviderRegistry().listProviders();
-    expect(providers.length).toBeGreaterThanOrEqual(4);
+    expect(providers.length).toBeGreaterThanOrEqual(3);
     expect(providers.some((p) => p.id === 'plugin-claude-code')).toBe(true);
     expect(providers.some((p) => p.id === 'plugin-codex-cli')).toBe(true);
-    expect(providers.some((p) => p.id === 'plugin-gemini-cli')).toBe(true);
     expect(providers.some((p) => p.id === 'plugin-antigravity')).toBe(true);
 
     const claude = providers.find((p) => p.id === 'plugin-claude-code');
@@ -37,7 +36,7 @@ describe('SE-OS v2.0 Milestone 25 — Multi-Provider AI Team & Workspace Transpa
     const workerStore = kernel.getWorkerStore();
     expect(workerStore.get('emp-alice')?.assignedProviderId).toBe('plugin-claude-code');
     expect(workerStore.get('emp-bob')?.assignedProviderId).toBe('plugin-codex-cli');
-    expect(workerStore.get('emp-charlie')?.assignedProviderId).toBe('plugin-gemini-cli');
+    expect(workerStore.get('emp-charlie')?.assignedProviderId).toBe('plugin-antigravity');
 
     await kernel.shutdown();
   });

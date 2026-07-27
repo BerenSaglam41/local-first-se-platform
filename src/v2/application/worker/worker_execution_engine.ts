@@ -209,6 +209,11 @@ export class WorkerExecutionEngine extends EventEmitter {
       const mutationRes = this.workspaceExecutionService.applyExecutionPlan(plan);
 
       if (!mutationRes.success) {
+        // ReasoningCoordinator already recorded this worker's task as COMPLETED — it only knows
+        // the CLI process exited 0, not whether the mutations it described could actually be
+        // applied. Correct that record now that we know better, so history/telemetry never shows
+        // a task as done when the workspace mutation itself failed.
+        worker?.reviseLastOutcome(request.taskId, 'FAILED');
         throw new Error(mutationRes.error || 'WorkspaceExecutionService failed to apply execution plan');
       }
 
@@ -216,6 +221,9 @@ export class WorkerExecutionEngine extends EventEmitter {
       // response in the isolated workspace for diagnosis and fail the task so verification and
       // Git merge cannot promote an empty/non-code result as a successful delivery.
       if (structuredOutputMissing) {
+        // Same correction as above: a clean CLI exit with no `// FILE:` blocks still isn't a real
+        // implementation, so the worker-level record must say FAILED, not COMPLETED.
+        worker?.reviseLastOutcome(request.taskId, 'FAILED');
         throw new Error(`Provider returned no structured file blocks for task '${request.taskId}'. Raw response was saved to RESPONSE.md.`);
       }
 

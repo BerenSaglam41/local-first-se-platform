@@ -327,7 +327,14 @@ export class ProjectLifecycleOrchestrator extends EventEmitter {
       const totalTasks = reportEntries.length || missionResults.reduce((sum, m) => sum + (m.state?.completedTaskIds?.length || 0) + (m.state?.failedTaskIds?.length || 0), 0);
 
       const taskLines = reportEntries.map(([taskId, report]) => {
-        const outcome = report?.status === 'COMPLETED' ? 'COMPLETED' : 'FAILED';
+        // report?.status is WorkerExecutionEngine's own view: did the CLI call and file mutation
+        // succeed. It knows nothing about a later review-gate rejection (MissionExecutionOrchestrator,
+        // several layers above) — a task can execute and verify cleanly and still be the mission's
+        // real, final failure once a reviewer rejects it and repair attempts run out. failedTaskIds
+        // (computed just above from the mission's own state) is that authoritative, final answer;
+        // trust it over report.status so this line never contradicts the "Failed Task IDs" list
+        // two lines below it in the same report.
+        const outcome = failedTaskIds.includes(taskId) ? 'FAILED' : report?.status === 'COMPLETED' ? 'COMPLETED' : 'FAILED';
         const verification = report?.verification;
         const verificationNote = verification
           ? ` — verification score ${verification.qualityScore}/100${verification.success ? '' : `, ${verification.errors.length} error(s)`}`

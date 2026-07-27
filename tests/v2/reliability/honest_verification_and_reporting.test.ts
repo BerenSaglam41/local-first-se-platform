@@ -232,4 +232,45 @@ describe('SE-OS v2.0 M29.1 Fix #1 — Honest ProjectLifecycleOrchestrator REPORT
       expect(fs.existsSync(path.join(targetPath, relativeFile))).toBe(true);
     }
   });
+
+  /**
+   * Found via a real, manually-driven end-to-end run (not this suite): a worker can execute and
+   * verify its task cleanly (WorkerExecutionEngine's own report.status = 'COMPLETED') and still be
+   * the mission's real, final failure once a reviewer rejects it and the bounded repair loop
+   * (MissionExecutionOrchestrator.retryTaskAfterReview) exhausts its attempts — the review gate is
+   * a layer above WorkerExecutionEngine and report.status knows nothing about it. REPORT.md's
+   * per-task line used report.status alone, so it printed "[COMPLETED]" for a task that the very
+   * next section of the same report correctly listed under "Failed Task IDs" — a self-contradicting
+   * report, exactly the kind of thing ADR-0009 exists to prevent.
+   */
+  it('should never label a task [COMPLETED] in its own detail line while also listing it under Failed Task IDs', async () => {
+    await kernel.boot('./non_existent_config.json');
+    await kernel.getRuntimePluginSystemManager().loadAndRegisterPlugin(
+      createFakeClaudeCodeRuntimePlugin({
+        eventStore: kernel.getEventStore(),
+        // Reject every single review this run ever performs, for any task — real work still
+        // executes and verifies fine (fake CLI keeps returning valid FILE blocks), but the review
+        // gate never approves, so whatever gets reviewed exhausts its repair attempts and fails.
+        reviewVerdicts: Array(20).fill('REJECT'),
+      })
+    );
+
+    const orchestrator = kernel.getProjectLifecycleOrchestrator();
+    const result = await orchestrator.runProject('Create REST API for User Management', { absolutePath: targetPath });
+
+    expect(result.success).toBe(false);
+
+    const report = fs.readFileSync(path.join(targetPath, 'REPORT.md'), 'utf8');
+    const failedIdsLine = report.split('\n').find((line) => line.startsWith('- Failed Task IDs:'));
+    expect(failedIdsLine).toBeDefined();
+    const failedTaskIds = failedIdsLine!.replace('- Failed Task IDs:', '').split(',').map((id) => id.trim()).filter(Boolean);
+    expect(failedTaskIds.length).toBeGreaterThan(0);
+
+    for (const taskId of failedTaskIds) {
+      const detailLine = report.split('\n').find((line) => line.startsWith(`- **${taskId}**`));
+      expect(detailLine).toBeDefined();
+      expect(detailLine).not.toContain('[COMPLETED]');
+      expect(detailLine).toContain('[FAILED]');
+    }
+  });
 });

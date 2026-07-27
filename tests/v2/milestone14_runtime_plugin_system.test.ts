@@ -116,6 +116,7 @@ describe('SE-OS v2.0 Milestone 14 — Runtime Plugin System Suite', () => {
   it('should execute tasks directly through MockRuntimePlugin, keyed by workerId', async () => {
     await kernel.boot('./non_existent_config.json');
     const manager = kernel.getRuntimePluginSystemManager();
+    await manager.loadAndRegisterPlugin(new MockRuntimePlugin());
     const activePlugin = manager.getPlugin('mock-runtime-plugin')!;
     expect(activePlugin).toBeDefined();
 

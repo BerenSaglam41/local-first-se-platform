@@ -15,7 +15,7 @@ export const RuntimeSelector: React.FC<RuntimeSelectorProps> = ({ snapshot, onSe
     .map((p: any) => ({
       label: p.active
         ? `⭐️ ${p.name}  [PRIMARY / ${p.authentication || 'UNKNOWN'}]`
-        : `   ${p.name}  [${p.authentication || 'UNKNOWN'}]`,
+        : `   ${p.name}  [INSTALLED / ${p.authentication === 'UNKNOWN' ? 'LOGIN STATUS UNAVAILABLE' : `AUTH ${p.authentication}`}]`,
       value: p.id,
     }));
 
@@ -33,9 +33,6 @@ export const RuntimeSelector: React.FC<RuntimeSelectorProps> = ({ snapshot, onSe
       <Box marginTop={1} flexDirection="column" borderStyle="single" borderColor="gray" paddingX={1}>
         <Text bold color="yellow">
           🔑 Local CLI Authentication Guide:
-        </Text>
-        <Text color="gray">
-          • Gemini CLI: install it and login locally with the provider's CLI login flow.
         </Text>
         <Text color="gray">
           • Claude Code CLI: run 'claude login' once in your terminal.

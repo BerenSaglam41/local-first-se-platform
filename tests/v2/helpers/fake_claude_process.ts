@@ -119,9 +119,10 @@ export function createFakeClaudeCodeRuntimePlugin(options: {
   exitCode?: number;
   available?: boolean;
   recorder?: FakeClaudeSpawnRecorder;
+  reviewVerdicts?: string[];
 } = {}): ClaudeCodeRuntimePlugin {
-  const { eventStore, stdout, stderr, exitCode, available = true, recorder } = options;
-  const spawner = createFakeClaudeSpawner({ stdout, stderr, exitCode, recorder });
+  const { eventStore, stdout, stderr, exitCode, available = true, recorder, reviewVerdicts } = options;
+  const spawner = createFakeClaudeSpawner({ stdout, stderr, exitCode, recorder, reviewVerdicts });
   const detector = available ? createAvailableDetector() : createUnavailableDetector();
   return new ClaudeCodeRuntimePlugin(eventStore, spawner, detector);
 }
@@ -131,14 +132,21 @@ export function createFakeClaudeSpawner(options: {
   stderr?: string;
   exitCode?: number;
   recorder?: FakeClaudeSpawnRecorder;
+  /** Real REJECT→repair coverage needs a reviewer that doesn't always rubber-stamp APPROVE.
+   * Each review-shaped call (detected the same way as the unconditional-APPROVE fake below)
+   * shifts the next verdict off this queue; once exhausted, falls back to APPROVE so tests that
+   * don't care about review outcomes keep working unchanged. */
+  reviewVerdicts?: string[];
 } = {}): ClaudeProcessSpawner {
-  const { stdout = DEFAULT_FAKE_CLAUDE_STDOUT, stderr = '', exitCode = 0, recorder } = options;
+  const { stdout = DEFAULT_FAKE_CLAUDE_STDOUT, stderr = '', exitCode = 0, recorder, reviewVerdicts } = options;
+  const verdictQueue = reviewVerdicts ? [...reviewVerdicts] : undefined;
 
   return (executable: string, args: string[], spawnOptions?: CliSpawnOptions) => {
     if (recorder) recorder.calls.push({ executable, args, cwd: spawnOptions?.cwd, env: spawnOptions?.env });
     const child = new FakeChildProcess();
     const isReview = args.join(' ').includes('VERDICT: APPROVE or REJECT');
-    const effectiveStdout = isReview ? 'VERDICT: APPROVE\nFEEDBACK: Fake review passed.' : stdout;
+    const verdict = isReview && verdictQueue && verdictQueue.length > 0 ? verdictQueue.shift() : 'APPROVE';
+    const effectiveStdout = isReview ? `VERDICT: ${verdict}\nFEEDBACK: Fake review ${verdict === 'APPROVE' ? 'passed' : 'found issues'}.` : stdout;
     // Defer so .on()/.stdout.on() listeners registered right after spawn() returns are attached
     // first — mirrors how a real child process emits data asynchronously.
     setImmediate(() => {

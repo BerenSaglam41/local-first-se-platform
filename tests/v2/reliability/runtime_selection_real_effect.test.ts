@@ -1,6 +1,7 @@
 import * as fs from 'fs';
 import { Kernel } from '../../../src/v2/kernel/kernel';
 import { createFakeClaudeCodeRuntimePlugin, createSpawnRecorder } from '../helpers/fake_claude_process';
+import { MockRuntimePlugin } from '../../../src/v2/application/plugins/mock_runtime_plugin';
 
 describe('SE-OS v2.0 M29.1 Fix #11 — Runtime Selection screen has real effect', () => {
   const testDbPath = './se_company_m29_1_fix11_test.db';
@@ -23,6 +24,7 @@ describe('SE-OS v2.0 M29.1 Fix #11 — Runtime Selection screen has real effect'
     await kernel.getRuntimePluginSystemManager().loadAndRegisterPlugin(
       createFakeClaudeCodeRuntimePlugin({ eventStore: kernel.getEventStore(), recorder: claudeRecorder })
     );
+    await kernel.getRuntimePluginSystemManager().loadAndRegisterPlugin(new MockRuntimePlugin());
 
     // 'emp-planner' is not a real registered worker — it has no assignedProviderId, so its
     // routing depends entirely on the selection strategy's default.
@@ -49,6 +51,7 @@ describe('SE-OS v2.0 M29.1 Fix #11 — Runtime Selection screen has real effect'
     await kernel.getRuntimePluginSystemManager().loadAndRegisterPlugin(
       createFakeClaudeCodeRuntimePlugin({ eventStore: kernel.getEventStore(), recorder: claudeRecorder })
     );
+    await kernel.getRuntimePluginSystemManager().loadAndRegisterPlugin(new MockRuntimePlugin());
 
     const alice = kernel.getWorkerStore().get('emp-alice')!;
     alice.assignedProviderId = 'plugin-claude-code';

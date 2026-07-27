@@ -16,6 +16,7 @@ import { WorkerStore } from '../worker/worker_store';
 import { ProviderRegistry } from '../providers/provider_registry';
 import { WorkerTerminalLog } from '../worker/worker_terminal_log';
 import { GitBranchCache } from '../../infrastructure/telemetry/git_branch_cache';
+import { TaskOutcomeProjector } from './task_outcome_projector';
 
 export class TelemetryAggregator implements ITelemetryAggregator {
   private activeRuntimeProviderId = 'plugin-claude-code';
@@ -31,7 +32,8 @@ export class TelemetryAggregator implements ITelemetryAggregator {
     private workerStore?: WorkerStore,
     private providerRegistry?: ProviderRegistry,
     private terminalLog?: WorkerTerminalLog,
-    gitBranchCache?: GitBranchCache
+    gitBranchCache?: GitBranchCache,
+    private taskOutcomeProjector?: TaskOutcomeProjector
   ) {
     this.gitBranchCache = gitBranchCache || new GitBranchCache();
     this.logMessage('INFO', '[Kernel] SE-OS v2.0 TelemetryAggregator initialized (ONLINE)');
@@ -124,13 +126,23 @@ export class TelemetryAggregator implements ITelemetryAggregator {
       .map((w) => {
         const execution = w.activeExecution;
         const lastEntry = w.history[0];
+        // The projector's outcome reflects MissionExecutionOrchestrator's own final verdict
+        // (review/repair/verification all accounted for), which can overturn a history entry
+        // ReasoningCoordinator recorded before any of that ran (see task_outcome_projector.ts).
+        // Only consult it for a finished task (lastEntry), never in place of the live 'STREAMING'
+        // check, since a currently-running task naturally has no projected outcome yet.
+        const projectedOutcome = lastEntry ? this.taskOutcomeProjector?.getOutcome(lastEntry.taskId)?.outcome : undefined;
         const status: TelemetryAiSessionInfo['status'] = execution
           ? 'STREAMING'
-          : lastEntry?.outcome === 'FAILED'
+          : projectedOutcome === 'FAILED' || projectedOutcome === 'BLOCKED'
             ? 'FAILED'
-            : lastEntry?.outcome === 'INTERRUPTED'
-              ? 'INTERRUPTED'
-              : 'COMPLETED';
+            : projectedOutcome === 'COMPLETED'
+              ? 'COMPLETED'
+              : lastEntry?.outcome === 'FAILED'
+                ? 'FAILED'
+                : lastEntry?.outcome === 'INTERRUPTED'
+                  ? 'INTERRUPTED'
+                  : 'COMPLETED';
 
         return {
           sessionId: `session-${w.id}-${execution?.taskId || lastEntry?.taskId || 'session'}`,
@@ -138,6 +150,7 @@ export class TelemetryAggregator implements ITelemetryAggregator {
           workerName: w.name,
           providerName: runtimeProviders.find((p) => p.id === w.assignedProviderId)?.name || w.assignedProviderId || 'unassigned',
           prompt: execution?.goal || lastEntry?.goal || '',
+          finalResponse: lastEntry?.responseSnippet,
           streamingOutput: this.terminalLog?.readTail(w.id, 8) || [],
           durationMs: lastEntry?.durationMs ?? (execution ? Date.now() - new Date(execution.startedAt).getTime() : 0),
           tokenUsage: w.tokenUsageTotal,

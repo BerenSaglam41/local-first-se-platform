@@ -16,6 +16,16 @@ module.exports = {
   clearMocks: true,
   resetMocks: true,
   restoreMocks: true,
+  // Jest's own 5000ms default was never realistic for this suite: most tests boot a real Kernel,
+  // which spawns real `git` subprocesses per task (init, worktree add/prune, commit, merge) even
+  // with a fake LLM CLI plugin, and the app's own ReasoningCoordinator/MissionExecutionPolicy
+  // already document that a real provider call can legitimately take ~125s (see ADR-0012) against
+  // a 240000ms internal timeout. Tests were intermittently timing out under system load — not
+  // from a code bug, but from a test-harness default that was already too tight before any of
+  // that real subprocess work, confirmed by running the same failing tests in isolation (they
+  // passed every time). 30s gives real work room to finish while still failing fast on an actual
+  // hang.
+  testTimeout: 30000,
   moduleNameMapper: {
     '^uuid$': require.resolve('uuid'),
     '^(\\.\\.?/.*)\\.js$': '$1',
