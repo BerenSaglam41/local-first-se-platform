@@ -22,17 +22,7 @@ export const PROVIDER_CATALOG: CliRuntimePluginConfig[] = [
     envVarName: 'CODEX_PATH',
     authStatusArgs: ['login', 'status'],
     buildArgs: (prompt) => {
-      const flags = process.env.CODEX_FLAGS ? process.env.CODEX_FLAGS.trim().split(/\s+/) : ['exec'];
-      return [...flags, prompt];
-    },
-  },
-  {
-    id: 'plugin-gemini-cli',
-    name: 'Gemini CLI',
-    command: 'gemini',
-    envVarName: 'GEMINI_PATH',
-    buildArgs: (prompt) => {
-      const flags = process.env.GEMINI_FLAGS ? process.env.GEMINI_FLAGS.trim().split(/\s+/) : ['-p'];
+      const flags = process.env.CODEX_FLAGS ? process.env.CODEX_FLAGS.trim().split(/\s+/) : ['exec', '--json'];
       return [...flags, prompt];
     },
   },
@@ -41,8 +31,14 @@ export const PROVIDER_CATALOG: CliRuntimePluginConfig[] = [
     name: 'Antigravity AI Engine',
     command: 'agy',
     envVarName: 'AGY_PATH',
+    authProfilePaths: ['~/.gemini/antigravity-cli/settings.json'],
     buildArgs: (prompt) => {
-      const flags = process.env.ANTIGRAVITY_FLAGS ? process.env.ANTIGRAVITY_FLAGS.trim().split(/\s+/) : ['-p'];
+      // SE-OS runs agy headlessly. Without this flag, agy asks for read_file/write permissions,
+      // receives no interactive answer, exits 0 with no output, and the worker is falsely marked
+      // as "no structured file blocks". Keep override for users who prefer explicit permissions.
+      const flags = process.env.ANTIGRAVITY_FLAGS
+        ? process.env.ANTIGRAVITY_FLAGS.trim().split(/\s+/)
+        : ['--dangerously-skip-permissions', '-p'];
       return [...flags, prompt];
     },
   },

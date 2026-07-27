@@ -113,7 +113,12 @@ export const ProjectExecutionScreen: React.FC<ProjectExecutionScreenProps> = ({
               </Box>
 
               <Box marginTop={1} justifyContent="space-between">
-                <Text color="gray">Tokens: {activeSession.tokenUsage || 0}</Text>
+                <Text color={activeSession.tokenUsageDetails?.source === 'PROVIDER' ? 'green' : 'yellow'}>
+                  {activeSession.tokenUsageDetails?.source === 'PROVIDER' ? 'REAL TOKENS' : 'EST. TOKENS'}: {activeSession.tokenUsage || 0}
+                </Text>
+                {activeSession.tokenUsageDetails?.source === 'PROVIDER' && (
+                  <Text color="gray">in {activeSession.tokenUsageDetails.inputTokens} / out {activeSession.tokenUsageDetails.outputTokens}</Text>
+                )}
                 <Text color="cyan">Duration: {activeSession.durationMs}ms</Text>
                 <Text color="green">Status: {activeSession.status}</Text>
               </Box>

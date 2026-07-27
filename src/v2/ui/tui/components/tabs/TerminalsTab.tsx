@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Box, Text, useInput } from 'ink';
 import { TelemetrySnapshot } from '../../../../contracts/itelemetry_aggregator';
 
@@ -9,13 +9,22 @@ interface TerminalsTabProps {
 export const TerminalsTab: React.FC<TerminalsTabProps> = ({ snapshot }) => {
   const [selectedWorkerIndex, setSelectedWorkerIndex] = useState(0);
 
-  const workers = snapshot.workers;
+  const workers = Array.isArray(snapshot.workers) ? snapshot.workers : [];
   const currentWorker = workers[selectedWorkerIndex] || workers[0];
   // Real session for the SELECTED worker, not a hardcoded first entry — a session only exists
   // once that specific worker has actually run something.
-  const activeSession = currentWorker ? snapshot.aiSessions.find((s) => s.workerId === currentWorker.id) : undefined;
+  const activeSession = currentWorker
+    ? (Array.isArray(snapshot.aiSessions) ? snapshot.aiSessions : []).find((s) => s.workerId === currentWorker.id)
+    : undefined;
+
+  // Worker lists can change while a mission starts/stops. Keep the selected index valid so a
+  // terminal tab opened during that transition cannot address a stale worker.
+  useEffect(() => {
+    setSelectedWorkerIndex((prev) => workers.length === 0 ? 0 : Math.min(prev, workers.length - 1));
+  }, [workers.length]);
 
   useInput((_input: string, key: any) => {
+    if (workers.length === 0) return;
     if (key.leftArrow || key.upArrow) {
       setSelectedWorkerIndex((prev) => (prev > 0 ? prev - 1 : workers.length - 1));
     } else if (key.rightArrow || key.downArrow) {
@@ -43,6 +52,12 @@ export const TerminalsTab: React.FC<TerminalsTabProps> = ({ snapshot }) => {
         })}
       </Box>
 
+      {workers.length === 0 && (
+        <Box marginTop={1} borderStyle="single" borderColor="gray" padding={1}>
+          <Text color="gray">Henüz worker terminali yok. Bir proje başlatıldığında gerçek terminal çıktısı burada görünecek.</Text>
+        </Box>
+      )}
+
       {/* Live Terminal View Container */}
       {currentWorker && (
         <Box marginTop={1} flexDirection="column" borderStyle="double" borderColor="green" padding={1}>
@@ -60,7 +75,7 @@ export const TerminalsTab: React.FC<TerminalsTabProps> = ({ snapshot }) => {
           {/* Streaming Output Box — real per-worker terminal log tail, or an honest empty state */}
           <Box marginTop={1} flexDirection="column" borderStyle="single" borderColor="gray" padding={1}>
             <Text bold color="yellow">REAL TERMINAL LOG (tail):</Text>
-            {activeSession && activeSession.streamingOutput.length > 0 ? (
+            {activeSession && Array.isArray(activeSession.streamingOutput) && activeSession.streamingOutput.length > 0 ? (
               activeSession.streamingOutput.map((line, idx) => (
                 <Text key={idx} color={line.startsWith('[exit 0]') ? 'green' : line.startsWith('[exit') ? 'red' : 'white'}>
                   &gt; {line}
@@ -74,7 +89,9 @@ export const TerminalsTab: React.FC<TerminalsTabProps> = ({ snapshot }) => {
           <Box marginTop={1} justifyContent="space-between">
             <Text color="gray">Status: {currentWorker.status}</Text>
             <Text color="cyan">Elapsed: {currentWorker.durationMs}ms</Text>
-            <Text color="yellow">Tokens: {activeSession?.tokenUsage ?? 0}</Text>
+            <Text color={activeSession?.tokenUsageDetails?.source === 'PROVIDER' ? 'green' : 'yellow'}>
+              {activeSession?.tokenUsageDetails?.source === 'PROVIDER' ? 'REAL' : 'EST.'} TOKENS: {activeSession?.tokenUsage ?? 0}
+            </Text>
           </Box>
         </Box>
       )}

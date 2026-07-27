@@ -74,6 +74,7 @@ export class Worker {
 
   activeExecution?: WorkerActiveExecution;
   tokenUsageTotal = 0;
+  tokenUsageDetails?: import('../../application/telemetry/token_usage').TokenUsageDetails;
   history: WorkerTaskHistoryEntry[] = [];
 
   constructor(id: string, name: string, role: string, department: DepartmentType, skills: string[] = [], cliProfilePath?: string) {
@@ -99,13 +100,23 @@ export class Worker {
     this.processState = 'BUSY';
   }
 
-  completeExecution(outcome: WorkerTaskOutcome, opts: { durationMs: number; filesTouched?: string[]; tokenUsage?: number }): void {
+  completeExecution(outcome: WorkerTaskOutcome, opts: { durationMs: number; filesTouched?: string[]; tokenUsage?: number; tokenUsageDetails?: import('../../application/telemetry/token_usage').TokenUsageDetails }): void {
     const execution = this.activeExecution;
     if (!execution) return;
 
     this.activeExecution = undefined;
     this.processState = this.processState === 'BUSY' ? 'IDLE' : this.processState;
     this.tokenUsageTotal += opts.tokenUsage || 0;
+    if (opts.tokenUsageDetails) {
+      const previous = this.tokenUsageDetails;
+      this.tokenUsageDetails = {
+        inputTokens: (previous?.inputTokens || 0) + opts.tokenUsageDetails.inputTokens,
+        outputTokens: (previous?.outputTokens || 0) + opts.tokenUsageDetails.outputTokens,
+        cachedInputTokens: (previous?.cachedInputTokens || 0) + (opts.tokenUsageDetails.cachedInputTokens || 0),
+        totalTokens: (previous?.totalTokens || 0) + opts.tokenUsageDetails.totalTokens,
+        source: previous?.source === 'ESTIMATED' || opts.tokenUsageDetails.source === 'ESTIMATED' ? 'ESTIMATED' : opts.tokenUsageDetails.source,
+      };
+    }
 
     this.history.unshift({
       taskId: execution.taskId,

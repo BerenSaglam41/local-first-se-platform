@@ -1,6 +1,9 @@
 import { EventEmitter } from 'events';
 import { ChildProcess } from 'child_process';
 import { spawnSync } from 'child_process';
+import * as fs from 'fs';
+import * as os from 'os';
+import * as path from 'path';
 import {
   IRuntimePlugin,
   RuntimePluginManifest,
@@ -13,6 +16,7 @@ import {
 import { IEventStore } from '../../contracts/ievent_store';
 import { CliDetector, CliDetectionResult } from './cli_detector';
 import { CliProcessSpawner, runCliProcess, defaultCliProcessSpawner, killProcessGroup } from './cli_process_executor';
+import { estimateTokenUsage, extractProviderText, parseProviderTokenUsage } from '../telemetry/token_usage';
 
 // See ReasoningCoordinator/MissionExecutionOrchestrator (M29.1 Fix #3): real measured Claude Code CLI
 // latency for a complex prompt was ~125s. This plugin-level default only applies when a caller
@@ -43,6 +47,9 @@ export interface CliRuntimePluginConfig {
   capabilities?: RuntimeCapability[];
   /** Optional read-only command used to inspect local login state. */
   authStatusArgs?: string[];
+  /** Local auth profile markers for CLIs that authenticate through a keychain/browser flow and
+   * intentionally expose no status subcommand (for example Antigravity's agy CLI). */
+  authProfilePaths?: string[];
 }
 
 const DEFAULT_CAPABILITIES: RuntimeCapability[] = ['Reasoning', 'Cancellation', 'ToolExecution', 'FileAccess'];
@@ -142,11 +149,14 @@ export class CliRuntimePlugin extends EventEmitter implements IRuntimePlugin {
         exitCode: result.exitCode,
       });
 
+      const tokenUsage = parseProviderTokenUsage(result.output) || estimateTokenUsage(result.output);
       return {
         success: result.success,
         pluginId: this.manifest.id,
         prompt,
-        output: result.output,
+        output: extractProviderText(result.output),
+        rawOutput: result.output,
+        tokenUsage,
         error: result.success ? undefined : result.errorOutput || `${this.config.command} exited with code ${result.exitCode}`,
         exitCode: result.exitCode,
         durationMs: result.durationMs,
@@ -205,7 +215,21 @@ export class CliRuntimePlugin extends EventEmitter implements IRuntimePlugin {
 
   authenticationStatus(): { status: RuntimeAuthenticationStatus; detail?: string } {
     if (!this.detectionResult.available) return { status: 'NOT_AUTHENTICATED', detail: 'CLI not installed' };
-    if (!this.config.authStatusArgs) return { status: 'UNKNOWN', detail: 'CLI login status is not exposed' };
+    if (!this.config.authStatusArgs) {
+      const profileFound = (this.config.authProfilePaths || []).some((profilePath) => {
+        const expanded = profilePath.startsWith('~/')
+          ? path.join(os.homedir(), profilePath.slice(2))
+          : profilePath;
+        try {
+          return fs.existsSync(expanded) && fs.statSync(expanded).size > 0;
+        } catch {
+          return false;
+        }
+      });
+      return profileFound
+        ? { status: 'AUTHENTICATED', detail: 'Local auth profile found' }
+        : { status: 'UNKNOWN', detail: 'CLI login status is not exposed' };
+    }
     const now = Date.now();
     if (this.authenticationCache && now - this.authenticationCache.checkedAt < 10000) return this.authenticationCache;
     try {

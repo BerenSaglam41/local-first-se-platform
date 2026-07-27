@@ -13,6 +13,7 @@ import {
 import { IEventStore } from '../../../contracts/ievent_store';
 import { ClaudeCliDetector, ClaudeCliDetectionResult } from './claude_cli_detector';
 import { CliProcessSpawner, runCliProcess, defaultCliProcessSpawner, killProcessGroup } from '../cli_process_executor';
+import { estimateTokenUsage, extractProviderText, parseProviderTokenUsage } from '../../telemetry/token_usage';
 
 /** Injectable so callers (and tests) can replace the real OS process spawn with a fake one. */
 export type ClaudeProcessSpawner = CliProcessSpawner;
@@ -115,7 +116,7 @@ export class ClaudeCodeRuntimePlugin extends EventEmitter implements IRuntimePlu
     }
 
     const executablePath = this.detectionResult.executablePath || 'claude';
-    const args = ['-p', prompt];
+    const args = ['-p', prompt, '--output-format', 'json'];
     if (conversationSessionId) {
       args.push(isResume ? '--resume' : '--session-id', conversationSessionId);
     }
@@ -133,11 +134,14 @@ export class ClaudeCodeRuntimePlugin extends EventEmitter implements IRuntimePlu
         exitCode: result.exitCode,
       });
 
+      const tokenUsage = parseProviderTokenUsage(result.output) || estimateTokenUsage(result.output);
       return {
         success: result.success,
         pluginId: this.manifest.id,
         prompt,
-        output: result.output,
+        output: extractProviderText(result.output),
+        rawOutput: result.output,
+        tokenUsage,
         error: result.success ? undefined : result.errorOutput || `Claude CLI exited with code ${result.exitCode}`,
         exitCode: result.exitCode,
         durationMs: result.durationMs,

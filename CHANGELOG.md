@@ -5,6 +5,21 @@ All notable changes to the Local-First AI Software Engineering Operating System 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [v2.0.0-m29.3] - 2026-07-27
+
+### Added (Provider Token Usage Telemetry)
+- Added provider usage parsing for Claude JSON and Codex JSONL responses.
+- Added normalized input/output/cache/total token metadata to worker telemetry.
+- Updated TUI labels to distinguish real provider usage from estimated output-based usage.
+- Antigravity remains explicitly estimated because its installed CLI exposes no usage JSON mode.
+
+## [v2.0.0-m29.2] - 2026-07-27
+
+### Added (Provider-Neutral Impeccable Frontend Skill)
+- Vendored the complete Impeccable skill package under `.agents/skills/impeccable`.
+- Automatically installs the full skill into isolated workspaces for frontend tasks across Claude, Codex, and Antigravity.
+- Keeps only a compact pointer in provider prompts to reduce token usage.
+
 ## [v2.0.0-m29.1-fix12] - 2026-07-26
 
 ### Added & Enhanced (Multi-Provider Execution Verification & Dynamic CLI Flags)

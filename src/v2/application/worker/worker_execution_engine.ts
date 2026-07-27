@@ -14,11 +14,17 @@ import { ReasoningCoordinator } from '../reasoning/reasoning_coordinator';
 import { ExecutionResponseParser } from './execution_response_parser';
 import { JsonWorkerMessageProtocol } from './worker_message_protocol';
 import { IEventStore } from '../../contracts/ievent_store';
-import { createHash } from 'crypto';
+import { randomUUID } from 'crypto';
 import { CollaborationEngine } from '../collaboration/collaboration_engine';
 import { WorkerStore } from './worker_store';
 import { ISharedMemory } from '../../contracts/ishared_memory';
 import * as path from 'path';
+import { getWorkerSpecialtyProfile } from './worker_specialty_profiles';
+import {
+  getImpeccableFrontendSkill,
+  installImpeccableSkill,
+  shouldUseImpeccableFrontendSkill,
+} from './impeccable_frontend_skill';
 
 /**
  * Delegates all reasoning to ReasoningCoordinator, which is also where the assigned worker's
@@ -65,19 +71,18 @@ export class WorkerExecutionEngine extends EventEmitter {
       status = 'REASONING';
       const memoryScopeId = request.projectId || request.missionId;
       const worker = this.workerStore?.get(request.workerId);
+      if (shouldUseImpeccableFrontendSkill(worker, request.goal)) {
+        installImpeccableSkill(workspacePath);
+      }
       const runtimeEnvironment = this.buildRuntimeEnvironment(worker?.cliProfilePath || request.cliProfilePath);
-      const recentMemory = this.sharedMemory
-        ? await this.sharedMemory.listMemory('PROJECT', memoryScopeId, 12)
-        : [];
       let reasoningRes = await this.reasoningCoordinator.requestReasoning({
         requestId: `req-${executionId}`,
         taskId: request.taskId,
         missionId: request.missionId,
         workerId: request.workerId,
-        goal: this.buildCodeGenerationPrompt(request.goal, workspacePath, {
-          ...(request.contextPackage || {}),
-          persistentMemory: recentMemory.map((memory) => ({ kind: memory.kind, author: memory.author, content: memory.content })),
-        }),
+        // The shared workspace is the source of truth. Do not dump historical project memory
+        // into every provider prompt: it leaks stale work, inflates tokens, and exposes old paths.
+        goal: this.buildCodeGenerationPrompt(request.goal, workspacePath, request.contextPackage, worker),
         context: {
           workspacePath,
           resumeConversation: request.resumeConversation ?? this.hasSession(request),
@@ -120,7 +125,7 @@ export class WorkerExecutionEngine extends EventEmitter {
             taskId: `${request.taskId}-question-${question.id}`,
             missionId: request.missionId,
             workerId: recipient.id,
-            goal: `Answer this question from worker ${request.workerId} using your ${recipient.skills.join(', ')} expertise. Do not edit files.\n\nQUESTION: ${question.question}`,
+            goal: `${getWorkerSpecialtyProfile(recipient)}\n\nAnswer this question from worker ${request.workerId}. Do not edit files. Return only the decision, evidence, and any caveat needed to unblock the task.\n\nQUESTION: ${question.question}`,
             context: {
               workspacePath,
               resumeConversation: this.hasSession({ ...request, workerId: recipient.id }),
@@ -149,7 +154,7 @@ export class WorkerExecutionEngine extends EventEmitter {
             taskId: request.taskId,
             missionId: request.missionId,
             workerId: request.workerId,
-            goal: `${this.buildCodeGenerationPrompt(request.goal, workspacePath, request.contextPackage)}\n\nTEAM ANSWERS TO YOUR QUESTIONS:\n${answers.join('\n\n')}\n\nContinue the implementation using these answers.`,
+            goal: `${this.buildCodeGenerationPrompt(request.goal, workspacePath, request.contextPackage, worker)}\n\nTEAM ANSWERS TO YOUR QUESTIONS:\n${answers.join('\n\n')}\n\nContinue the implementation using these answers.`,
             context: {
               workspacePath,
               resumeConversation: true,
@@ -277,6 +282,8 @@ export class WorkerExecutionEngine extends EventEmitter {
         filesCreatedCount: mutationRes.createdFiles.length,
       });
 
+      this.providerSessions.delete(`${request.projectId || request.missionId}:${request.workerId}`);
+
       return { success: true, report, questions: this.extractQuestions(reasoningRes.response?.responseText || '', request.workerId) };
     } catch (err: any) {
       status = 'FAILED';
@@ -303,6 +310,7 @@ export class WorkerExecutionEngine extends EventEmitter {
       };
 
       this.reports.set(executionId, report);
+      this.providerSessions.delete(`${request.projectId || request.missionId}:${request.workerId}`);
       return { success: false, report, error: err.message };
     }
   }
@@ -315,11 +323,13 @@ export class WorkerExecutionEngine extends EventEmitter {
     return Array.from(this.reports.values());
   }
 
-  private buildCodeGenerationPrompt(goal: string, workspacePath: string, contextPackage?: Record<string, any>): string {
+  private buildCodeGenerationPrompt(goal: string, workspacePath: string, contextPackage?: Record<string, any>, worker?: import('../../domain/employees/worker').Worker): string {
     const handoff = contextPackage && Object.keys(contextPackage).length > 0
-      ? `\n\nTEAM HANDOFF CONTEXT:\n${JSON.stringify(contextPackage, null, 2)}\nUse this as prior worker output. Do not discard existing work.\n`
+      ? `\n\nTEAM HANDOFF CONTEXT (use only as a short factual summary):\n${this.compactHandoff(contextPackage)}\nInspect the workspace for the source of truth; do not trust stale paths or prose.\n`
       : '';
     return [
+      getWorkerSpecialtyProfile(worker),
+      getImpeccableFrontendSkill(worker, goal),
       goal,
       handoff,
       '',
@@ -332,6 +342,12 @@ export class WorkerExecutionEngine extends EventEmitter {
       'If you need another team member, add a comment line in your response exactly as: // QUESTION_FOR: capability | your concise question. Continue with the best safe implementation while waiting for the answer.',
       'For machine-readable coordination, you may instead emit a fenced ```json block such as {"type":"QUESTION","capability":"backend","question":"..."}.',
     ].join('\n');
+  }
+
+  private compactHandoff(contextPackage: Record<string, any>): string {
+    const serialized = JSON.stringify(contextPackage);
+    const maxChars = 6000;
+    return serialized.length <= maxChars ? serialized : `${serialized.slice(0, maxChars)}... [handoff truncated]`;
   }
 
   private extractQuestions(responseText: string, senderWorkerId: string): WorkerQuestion[] {
@@ -364,10 +380,10 @@ export class WorkerExecutionEngine extends EventEmitter {
     const key = `${request.projectId || request.missionId}:${request.workerId}`;
     const existing = this.providerSessions.get(key);
     if (existing) return existing;
-    // Deterministic UUID-shaped ID means a restarted SE-OS process can resume the same
-    // provider chat for the same project/worker without persisting provider secrets.
-    const hex = createHash('sha256').update(key).digest('hex').slice(0, 32);
-    const sessionId = `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
+    // Use a fresh provider session per task. Reusing a deterministic Claude session after a
+    // restart or failed process causes "session ID is already in use" and blocks the worker.
+    // The same ID is reused only for an in-task specialist-answer continuation.
+    const sessionId = randomUUID();
     this.providerSessions.set(key, sessionId);
     return sessionId;
   }

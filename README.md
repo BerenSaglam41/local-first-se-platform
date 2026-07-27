@@ -1,6 +1,23 @@
 # Local-First AI Software Engineering OS (SE-OS)
 
-SE-OS is a provider-agnostic, event-driven, local-first Operating System designed to orchestrate multiple AI coding agents (Claude CLI, Gemini CLI, Ollama, etc.) to function as an integrated software development company.
+SE-OS is a provider-agnostic, event-driven, local-first Operating System designed to orchestrate multiple AI coding agents (Claude CLI, Codex CLI, Antigravity, etc.) to function as an integrated software development company.
+
+### Frontend agent capability
+
+Frontend tasks automatically receive the vendored Impeccable skill at
+`.agents/skills/impeccable`. The full package includes its workflow, command
+references, quality floor, and supporting scripts. SE-OS copies it into each
+isolated worker workspace and points the selected provider to the relevant
+files, so Claude, Codex, and Antigravity use the same frontend standards
+without injecting the entire skill into every prompt.
+
+### Token usage telemetry
+
+The runtime requests machine-readable usage from Claude and Codex when supported
+and normalizes input, output, cached-input, and total tokens. The TUI labels these
+values as `REAL TOKENS`. Providers that do not expose usage data, currently
+Antigravity, are explicitly labeled `EST. TOKENS` and are never presented as
+billing-accurate.
 
 ---
 

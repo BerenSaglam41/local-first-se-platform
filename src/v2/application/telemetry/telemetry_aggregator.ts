@@ -141,6 +141,7 @@ export class TelemetryAggregator implements ITelemetryAggregator {
           streamingOutput: this.terminalLog?.readTail(w.id, 8) || [],
           durationMs: lastEntry?.durationMs ?? (execution ? Date.now() - new Date(execution.startedAt).getTime() : 0),
           tokenUsage: w.tokenUsageTotal,
+          tokenUsageDetails: w.tokenUsageDetails,
           workspacePath: execution?.workspacePath || '',
           status,
           startedAt: execution?.startedAt || new Date().toISOString(),

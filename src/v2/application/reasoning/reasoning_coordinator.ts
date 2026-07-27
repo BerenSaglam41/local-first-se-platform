@@ -11,6 +11,7 @@ import { RuntimePluginSystemManager } from '../plugins/runtime_plugin_system_man
 import { WorkerStore } from '../worker/worker_store';
 import { IEventStore } from '../../contracts/ievent_store';
 import { WorkerTerminalLog } from '../worker/worker_terminal_log';
+import { estimateTokenUsage, TokenUsageDetails } from '../telemetry/token_usage';
 
 /**
  * Executes real reasoning requests through whichever plugin is assigned to the request's worker.
@@ -146,7 +147,10 @@ export class ReasoningCoordinator extends EventEmitter {
         `\n[exit ${execRes.exitCode ?? (execRes.success ? 0 : 1)}] duration=${durationMs}ms`
       );
 
-      const tokenUsage = execRes.output ? Math.ceil(execRes.output.length / 4) : 100;
+      const tokenUsageDetails: TokenUsageDetails = execRes.tokenUsage?.source
+        ? execRes.tokenUsage
+        : estimateTokenUsage(execRes.output || '');
+      const tokenUsage = tokenUsageDetails.totalTokens;
       const response: ReasoningResponse = {
         requestId: request.requestId,
         responseText: execRes.output || 'Reasoning completed',
@@ -156,12 +160,13 @@ export class ReasoningCoordinator extends EventEmitter {
           workerId: request.workerId,
           durationMs,
           tokenUsage,
+          tokenUsageDetails,
         },
         warnings: [],
         errors: execRes.success ? [] : [execRes.error || 'Execution error'],
       };
 
-      worker?.completeExecution(execRes.success ? 'COMPLETED' : 'FAILED', { durationMs, tokenUsage });
+      worker?.completeExecution(execRes.success ? 'COMPLETED' : 'FAILED', { durationMs, tokenUsage, tokenUsageDetails });
 
       this.emitEvent(execRes.success ? 'ReasoningCompleted' : 'ReasoningFailed', request.requestId, {
         durationMs,

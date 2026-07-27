@@ -33,6 +33,7 @@ export interface ReasoningExecutionMetadata {
   workerId: string;
   durationMs: number;
   tokenUsage?: number;
+  tokenUsageDetails?: import('../application/telemetry/token_usage').TokenUsageDetails;
 }
 
 export interface ReasoningResponse {

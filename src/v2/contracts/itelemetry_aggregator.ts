@@ -61,6 +61,7 @@ export interface TelemetryAiSessionInfo {
   toolCalls?: Array<{ toolName: string; durationMs: number; status: string }>;
   durationMs: number;
   tokenUsage?: number;
+  tokenUsageDetails?: import('../application/telemetry/token_usage').TokenUsageDetails;
   workspacePath: string;
   status: 'IDLE' | 'STREAMING' | 'COMPLETED' | 'FAILED' | 'INTERRUPTED';
   startedAt: string;
