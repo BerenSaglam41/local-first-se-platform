@@ -283,6 +283,32 @@ export class MissionExecutionOrchestrator extends EventEmitter {
 
         await Promise.all(promises);
 
+        // Do not leave dependent workers looking idle after an upstream failure. Propagate a
+        // truthful BLOCKED state through the dependency graph so the CEO sees why they did not
+        // start and can retry/continue the right task instead of assuming a process crashed.
+        if (state.failedTaskIds.length > 0) {
+          const blockedBy = new Set(state.failedTaskIds);
+          let changed = true;
+          while (changed) {
+            changed = false;
+            for (const candidate of plan.tasks) {
+              if (candidate.status === 'COMPLETED' || candidate.status === 'FAILED' || candidate.status === 'BLOCKED') continue;
+              if (candidate.dependencies.some((dependencyId) => blockedBy.has(dependencyId))) {
+                candidate.status = 'BLOCKED';
+                state.pendingTaskIds = state.pendingTaskIds.filter((id) => id !== candidate.id);
+                blockedBy.add(candidate.id);
+                changed = true;
+                await this.persistTask(candidate, missionId, plan.projectId, 'BLOCKED');
+                this.emitEvent('TaskBlocked', candidate.id, {
+                  missionId,
+                  blockedBy: candidate.dependencies.filter((dependencyId) => blockedBy.has(dependencyId)),
+                  reason: 'A required upstream task failed.',
+                });
+              }
+            }
+          }
+        }
+
         // If any task failed and we have no remaining path forward
         if (state.failedTaskIds.length > 0 && readyQueue.getReadyTasksCount() === 0 && state.runningTaskIds.length === 0) {
           break;

@@ -45,9 +45,17 @@ export const SimpleTerminalDashboard: React.FC<SimpleTerminalDashboardProps> = (
   const workforceLines = snapshot.workers.map((worker) => {
     const session = snapshot.aiSessions.find((item) => item.workerId === worker.id);
     const isWorking = worker.status === 'BUSY' || session?.status === 'STREAMING';
-    const state = isWorking ? 'ÇALIŞIYOR' : session?.status === 'FAILED' ? 'HATA' : session ? 'TAMAMLANDI' : 'BEKLİYOR';
+    const state = isWorking
+      ? 'ÇALIŞIYOR'
+      : session?.status === 'FAILED'
+        ? 'HATA'
+        : snapshot.projectStatus === 'FAILED' && !session
+          ? 'BLOKLANDI'
+          : session
+            ? 'TAMAMLANDI'
+            : 'BEKLİYOR';
     const task = (worker.currentTaskTitle || session?.prompt || 'Yeni görev bekliyor').replace(/\s+/g, ' ').slice(0, 120);
-    return { worker, state, task };
+    return { worker, state, task: state === 'BLOKLANDI' ? 'Önceki görev başarısız; bu worker başlatılmadı' : task };
   });
 
   return (
@@ -69,8 +77,8 @@ export const SimpleTerminalDashboard: React.FC<SimpleTerminalDashboardProps> = (
         {workforceLines.map(({ worker, state, task }) => (
           <Box key={worker.id} flexDirection="column" marginTop={1}>
             <Box justifyContent="space-between">
-              <Text bold color={state === 'ÇALIŞIYOR' ? 'yellow' : state === 'HATA' ? 'red' : 'cyan'}>
-                {state === 'ÇALIŞIYOR' ? '▶' : state === 'HATA' ? '✖' : state === 'TAMAMLANDI' ? '✓' : '○'} {worker.name} — {state}
+              <Text bold color={state === 'ÇALIŞIYOR' ? 'yellow' : state === 'HATA' ? 'red' : state === 'BLOKLANDI' ? 'magenta' : 'cyan'}>
+                {state === 'ÇALIŞIYOR' ? '▶' : state === 'HATA' ? '✖' : state === 'BLOKLANDI' ? '!' : state === 'TAMAMLANDI' ? '✓' : '○'} {worker.name} — {state}
               </Text>
               <Text color="gray">{worker.assignedProvider}</Text>
             </Box>
