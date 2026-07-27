@@ -141,6 +141,39 @@ export const TuiApp: React.FC<TuiAppProps> = ({ telemetryAggregator, kernel, onE
       worker.assignedProviderId = provider.id;
       return { success: true, summary: `✔ ${worker.name} artık ${provider.name} kullanacak. Bir sonraki görevde geçerli.` };
     }
+    // Conversational Intent Detection (greetings, general chat, status questions)
+    const trimmedPrompt = chatPrompt.trim();
+    const lowerPrompt = trimmedPrompt.toLowerCase();
+
+    if (/^(nas[ıi]ls[ıi]n|nasılsın|burda\s*m[ıi]s[ıi]n|burada\s*mısın)/i.test(lowerPrompt)) {
+      return {
+        success: true,
+        summary: `Harikayım, buradayım! 🚀 SE-OS mühendislik ekibiniz (Alice, Bob, Charlie, Diana, Eve) online ve hazır. Bana yapmak istediğiniz projeyi veya özelliği söyleyin (Örn: 'REST API oluştur', 'JWT auth ekle'), ekibiniz hemen kodlamaya başlasın!`,
+      };
+    }
+
+    if (/^(selam|merhaba|hello|hi|hey)/i.test(lowerPrompt) && lowerPrompt.length < 25) {
+      return {
+        success: true,
+        summary: `Selam! 👋 SE-OS İşletim Sistemi hazır. Ekibinizle yeni bir proje başlatmak veya mevcut projeyi geliştirmek için hedefinizi yazabilirsiniz.`,
+      };
+    }
+
+    if (/^(neler\s+yapabilirsin|yard[ıi]m|help|\/help|\/yardim)/i.test(lowerPrompt)) {
+      return {
+        success: true,
+        summary: `SE-OS ile şunları yapabilirsiniz:\n• Yeni proje/API oluşturma (Örn: 'Create REST API')\n• Özellik ekleme veya geliştirme (Örn: 'Add JWT Auth', 'PostgreSQL'e geç')\n• Ekip üyesi sağlayıcısını değiştirme ('/worker Alice antigravity')\n• Durum ve çalışanları inceleme ('/status')`,
+      };
+    }
+
+    if (/^(status|durum|\/status|\/durum)$/i.test(lowerPrompt)) {
+      const activeWorkers = kernel.getWorkerStore().list();
+      const statusList = activeWorkers.map((w) => `${w.name} (${w.role}): ${w.assignedProviderId || 'unassigned'}`).join('\n• ');
+      return {
+        success: true,
+        summary: `📊 SE-OS Ekip Durumu:\n• ${statusList}`,
+      };
+    }
 
     try {
       const orchestrator = kernel.getProjectLifecycleOrchestrator();

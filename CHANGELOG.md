@@ -6,6 +6,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 
+## [v2.0.0-m30.0] - 2026-07-27
+
+### Added & Enhanced (Milestone 30: Provider Fallback Chain, Conversational Chat Intent & Telemetry Hydration)
+- **Provider Circuit Breaker & Fallback Chain**: Added fallback provider execution in `ReasoningCoordinator` so if a worker's primary provider fails or encounters a process exit error, the system automatically falls back to an available reasoning provider.
+- **Conversational Chat Intent Handling**: Added intent detection in `tui_app.tsx` for general greetings (`nasilsin`, `burda misin`, `selam`, `merhaba`), status queries (`/status`), and help (`/help`), providing instant friendly responses without spawning software engineering missions.
+- **Dynamic Telemetry & Dashboard Hydration**: Updated `TelemetryAggregator` snapshot to dynamically calculate `progressPercent`, `currentStage` (`Executing Tasks (X/Y)`), `runningTasksCount`, and `queuedTasksCount` from live task states (Fix #7).
+
+
 ## [v2.0.0-m29.9] - 2026-07-27
 
 ### Added & Verified (All-Antigravity Workforce Execution Test & Architecture Analysis)

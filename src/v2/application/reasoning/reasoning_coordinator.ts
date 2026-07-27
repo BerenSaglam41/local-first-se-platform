@@ -139,53 +139,87 @@ export class ReasoningCoordinator extends EventEmitter {
         onOutputChunk: (_stream: 'stdout' | 'stderr', chunk: string) =>
           this.terminalLog?.append(request.workerId, chunk),
       });
+      let finalExecRes = execRes;
+      let finalPluginId = plugin.metadata().id;
+
+      if (!finalExecRes.success) {
+        const fallbacks = this.pluginSystemManager
+          .getPluginsByCapability('Reasoning')
+          .filter((p) => p.metadata().id !== plugin.metadata().id);
+        for (const fbPlugin of fallbacks) {
+          this.terminalLog?.writeLine(
+            request.workerId,
+            `\n[Fallback] Primary provider '${finalPluginId}' failed. Retrying with fallback '${fbPlugin.metadata().id}'...`
+          );
+          this.emitEvent('ReasoningFallbackAttempted', request.requestId, {
+            primaryPluginId: finalPluginId,
+            fallbackPluginId: fbPlugin.metadata().id,
+          });
+          try {
+            const fbRes = await fbPlugin.execute({
+              title: request.goal,
+              prompt: request.goal,
+              context: request.context,
+              workspacePath: request.context?.workspacePath,
+              workerId: request.workerId,
+              timeoutMs,
+              conversationSessionId: request.context?.conversationSessionId,
+              resumeConversation: request.context?.resumeConversation,
+              environment: request.context?.environment,
+              onOutputChunk: (_stream: 'stdout' | 'stderr', chunk: string) =>
+                this.terminalLog?.append(request.workerId, chunk),
+            });
+            if (fbRes.success) {
+              finalExecRes = fbRes;
+              finalPluginId = fbPlugin.metadata().id;
+              break;
+            }
+          } catch (_fbErr) {
+            // Ignore single fallback error and try next candidate
+          }
+        }
+      }
 
       const durationMs = Date.now() - startTime;
       this.activeRequests.delete(request.requestId);
       this.terminalLog?.writeLine(
         request.workerId,
-        `\n[exit ${execRes.exitCode ?? (execRes.success ? 0 : 1)}] duration=${durationMs}ms`
+        `\n[exit ${finalExecRes.exitCode ?? (finalExecRes.success ? 0 : 1)}] duration=${durationMs}ms`
       );
 
-      const tokenUsageDetails: TokenUsageDetails = execRes.tokenUsage?.source
-        ? execRes.tokenUsage
-        : estimateTokenUsage(execRes.output || '');
+      const tokenUsageDetails: TokenUsageDetails = finalExecRes.tokenUsage?.source
+        ? finalExecRes.tokenUsage
+        : estimateTokenUsage(finalExecRes.output || '');
       const tokenUsage = tokenUsageDetails.totalTokens;
       const response: ReasoningResponse = {
         requestId: request.requestId,
-        responseText: execRes.output || 'Reasoning completed',
-        structuredOutput: execRes,
+        responseText: finalExecRes.output || 'Reasoning completed',
+        structuredOutput: finalExecRes,
         executionMetadata: {
-          pluginId: plugin.metadata().id,
+          pluginId: finalPluginId,
           workerId: request.workerId,
           durationMs,
           tokenUsage,
           tokenUsageDetails,
         },
         warnings: [],
-        errors: execRes.success ? [] : [execRes.error || 'Execution error'],
+        errors: finalExecRes.success ? [] : [finalExecRes.error || 'Execution error'],
       };
 
-      worker?.completeExecution(execRes.success ? 'COMPLETED' : 'FAILED', {
+      worker?.completeExecution(finalExecRes.success ? 'COMPLETED' : 'FAILED', {
         durationMs,
         tokenUsage,
         tokenUsageDetails,
-        responseSnippet: (execRes.output || '').trim().replace(/\s+/g, ' ').slice(0, 300) || undefined,
+        responseSnippet: (finalExecRes.output || '').trim().replace(/\s+/g, ' ').slice(0, 300) || undefined,
       });
 
-      this.emitEvent(execRes.success ? 'ReasoningCompleted' : 'ReasoningFailed', request.requestId, {
+      this.emitEvent(finalExecRes.success ? 'ReasoningCompleted' : 'ReasoningFailed', request.requestId, {
         durationMs,
-        pluginId: plugin.metadata().id,
-        reason: execRes.success ? undefined : response.errors[0],
+        pluginId: finalPluginId,
+        reason: finalExecRes.success ? undefined : response.errors[0],
       });
-      // Honest by construction: `success` here must mean the underlying provider genuinely
-      // produced a usable result, matching what worker?.completeExecution() two lines above
-      // already correctly determines — not merely "the request reached a plugin without
-      // throwing." Previously this was unconditionally `true`, so a provider that failed (CLI
-      // unavailable, timed out, non-zero exit) was still reported as a successful reasoning
-      // result to every caller, silently turning a real failure into a fabricated success
-      // further up the stack (see M29.1 Fix #1 / ADR-0009).
-      return { success: execRes.success, response, error: execRes.success ? undefined : response.errors[0] };
+
+      return { success: finalExecRes.success, response, error: finalExecRes.success ? undefined : response.errors[0] };
     } catch (err: any) {
       const durationMs = Date.now() - startTime;
       this.activeRequests.delete(request.requestId);

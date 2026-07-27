@@ -209,14 +209,30 @@ export class TelemetryAggregator implements ITelemetryAggregator {
 
     const lastVerification = this.verificationPipeline?.getLastResult();
 
+    const completedTasksCount = tasks.filter((t) => t.status === 'COMPLETED').length;
+    const runningTasksCount = tasks.filter((t) => t.status === 'RUNNING' || t.status === 'IN_PROGRESS' || t.status === 'EXECUTING').length;
+    const queuedTasksCount = tasks.filter((t) => t.status === 'PENDING' || t.status === 'BACKLOG' || t.status === 'QUEUED').length;
+
+    const computedProgress = projectStatus === 'COMPLETED'
+      ? 100
+      : tasks.length > 0
+        ? Math.round((completedTasksCount / tasks.length) * 100)
+        : projectStatus ? 15 : 0;
+
+    const computedStage = projectStatus === 'COMPLETED'
+      ? 'Project Completed'
+      : tasks.length > 0
+        ? `Executing Tasks (${completedTasksCount}/${tasks.length})`
+        : projectStatus ? 'Initializing Mission' : 'No active project';
+
     return {
       timestamp: new Date().toISOString(),
       projectId: activeProjectState?.state?.projectId,
       businessGoal: activeProjectState?.state?.goal,
       projectStatus: projectStatus === 'COMPLETED' ? 'COMPLETED' : projectStatus === 'FAILED' ? 'FAILED' : projectStatus ? 'EXECUTING' : 'IDLE',
-      currentStage: projectStatus === 'COMPLETED' ? 'Project Completed' : projectStatus ? 'Executing Missions' : 'No active project',
-      progressPercent: projectStatus === 'COMPLETED' ? 100 : projectStatus ? 50 : 0,
-      estimatedCompletionMinutes: projectStatus === 'COMPLETED' ? 0 : projectStatus ? 1 : 0,
+      currentStage: computedStage,
+      progressPercent: computedProgress,
+      estimatedCompletionMinutes: projectStatus === 'COMPLETED' ? 0 : projectStatus ? Math.max(1, tasks.length - completedTasksCount) : 0,
       runtimeProviders,
       activeRuntimeProviderId: this.activeRuntimeProviderId,
       tasks,
@@ -229,8 +245,8 @@ export class TelemetryAggregator implements ITelemetryAggregator {
       metrics: {
         kernelStatus: 'ONLINE',
         totalWorkersCount: workers.length,
-        runningTasksCount: firstExecutionResult?.state?.runningTaskIds?.length || 0,
-        queuedTasksCount: firstExecutionResult?.state?.pendingTaskIds?.length || 0,
+        runningTasksCount,
+        queuedTasksCount,
         memoryUsageMB: memoryMB,
         cpuLoadPercent: parseFloat((os.loadavg()[0] || 0).toFixed(2)),
       },

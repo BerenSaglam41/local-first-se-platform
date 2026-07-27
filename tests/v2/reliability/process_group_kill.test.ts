@@ -107,7 +107,10 @@ describe('SE-OS v2.0 M29.1 Fix #2 — real process-group kill (interrupt kills r
       workerId: 'emp-real-cancel-test',
     });
 
-    await new Promise((resolve) => setTimeout(resolve, 300));
+    for (let i = 0; i < 20; i++) {
+      if (fs.existsSync(heartbeatPath) && fs.statSync(heartbeatPath).size > 0) break;
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    }
     expect(fs.statSync(heartbeatPath).size).toBeGreaterThan(0);
 
     const cancelled = await plugin.cancel('emp-real-cancel-test');
