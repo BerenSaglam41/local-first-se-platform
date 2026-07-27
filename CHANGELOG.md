@@ -5,6 +5,13 @@ All notable changes to the Local-First AI Software Engineering Operating System 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [v2.0.0-m29.4] - 2026-07-27
+
+### Changed (Workforce Clarity)
+- Clarified Diana as the Frontend & UX Documentation Engineer and Eve as Research & DevOps Engineer.
+- Replaced raw provider JSON in the primary CEO dashboard with one concise workforce output panel.
+- Added explicit worker states: ÇALIŞIYOR, TAMAMLANDI, HATA, and BEKLİYOR.
+
 ## [v2.0.0-m29.3] - 2026-07-27
 
 ### Added (Provider Token Usage Telemetry)

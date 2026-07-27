@@ -24,7 +24,6 @@ import { DepartmentOrchestrator } from '../application/organization/department_o
 import { ExecutionPolicyEngine } from '../application/policy/execution_policy_engine';
 import { AutonomousPlanner } from '../application/planning/autonomous_planner';
 import { RuntimePluginSystemManager } from '../application/plugins/runtime_plugin_system_manager';
-import { MockRuntimePlugin } from '../application/plugins/mock_runtime_plugin';
 import { ReasoningCoordinator } from '../application/reasoning/reasoning_coordinator';
 import { WorkerAwareRuntimeSelectionStrategy } from '../application/reasoning/worker_aware_runtime_selection_strategy';
 import { IRuntimePlugin } from '../contracts/iruntime_plugin_system';
@@ -95,7 +94,6 @@ export class Kernel implements IKernel {
     const missionEngine = new MissionEngine(eventStore, pluginManager.getCapabilityRegistry(), departmentOrchestrator, missionDecomposer, taskAssignmentEngine);
     const policyEngine = new ExecutionPolicyEngine(eventStore);
     const runtimePluginSystemManager = new RuntimePluginSystemManager(eventStore);
-    await runtimePluginSystemManager.loadAndRegisterPlugin(new MockRuntimePlugin());
     const providerRegistry = new ProviderRegistry(runtimePluginSystemManager);
     const selectionStrategy = new WorkerAwareRuntimeSelectionStrategy(runtimePluginSystemManager, workerStore);
     const tmuxIntegration = new TmuxIntegration('se-os-company', workerTerminalLog);
@@ -203,8 +201,8 @@ export class Kernel implements IKernel {
     supervisor.spawnWorker({ id: 'emp-alice', name: 'Alice', role: 'Lead Architect', department: 'Architecture', skills: ['architecture', 'system design', 'technical leadership', 'code review'], cliProfilePath: process.env.SEOS_ALICE_PROFILE, executable: process.execPath, args: ['-e', 'setInterval(() => {}, 1000)'], tmuxPaneIndex: 1 });
     supervisor.spawnWorker({ id: 'emp-bob', name: 'Bob', role: 'Backend Engineer', department: 'Backend', skills: ['backend', 'database', 'api', 'code generation'], cliProfilePath: process.env.SEOS_BOB_PROFILE, executable: process.execPath, args: ['-e', 'setInterval(() => {}, 1000)'], tmuxPaneIndex: 2 });
     supervisor.spawnWorker({ id: 'emp-charlie', name: 'Charlie', role: 'QA Engineer', department: 'QA', skills: ['qa', 'testing', 'security', 'code review'], cliProfilePath: process.env.SEOS_CHARLIE_PROFILE, executable: process.execPath, args: ['-e', 'setInterval(() => {}, 1000)'], tmuxPaneIndex: 3 });
-    supervisor.spawnWorker({ id: 'emp-diana', name: 'Diana', role: 'Documentation Engineer', department: 'Documentation', skills: ['frontend', 'ux', 'documentation', 'openapi'], cliProfilePath: process.env.SEOS_DIANA_PROFILE, executable: process.execPath, args: ['-e', 'setInterval(() => {}, 1000)'], tmuxPaneIndex: 4 });
-    supervisor.spawnWorker({ id: 'emp-eve', name: 'Eve', role: 'Research Engineer', department: 'Research', skills: ['devops', 'research', 'documentation', 'dependency analysis'], cliProfilePath: process.env.SEOS_EVE_PROFILE, executable: process.execPath, args: ['-e', 'setInterval(() => {}, 1000)'], tmuxPaneIndex: 5 });
+    supervisor.spawnWorker({ id: 'emp-diana', name: 'Diana', role: 'Frontend & UX Documentation Engineer', department: 'Documentation', skills: ['frontend', 'ux', 'ui', 'documentation', 'openapi'], cliProfilePath: process.env.SEOS_DIANA_PROFILE, executable: process.execPath, args: ['-e', 'setInterval(() => {}, 1000)'], tmuxPaneIndex: 4 });
+    supervisor.spawnWorker({ id: 'emp-eve', name: 'Eve', role: 'Research & DevOps Engineer', department: 'Research', skills: ['devops', 'research', 'documentation', 'dependency analysis'], cliProfilePath: process.env.SEOS_EVE_PROFILE, executable: process.execPath, args: ['-e', 'setInterval(() => {}, 1000)'], tmuxPaneIndex: 5 });
   }
 
   /**
@@ -213,8 +211,9 @@ export class Kernel implements IKernel {
    * given worker actually uses is a WorkerStore decision (Worker.assignedProviderId), made by
    * whoever calls this (see application/providers/default_provider_bootstrap.ts for the real
    * product's default choices). Tests that never call this keep getting only the built-in
-   * MockRuntimePlugin registered in boot(), so they never trigger a live external CLI call unless
-   * they explicitly opt in.
+   * No mock provider is registered during a production boot. Tests and demos that need a fake
+   * runtime must explicitly register MockRuntimePlugin, so it cannot appear as a real provider in
+   * the TUI or silently execute a task as a fabricated success.
    */
   async registerProviderPlugins(plugins: IRuntimePlugin[]): Promise<void> {
     const runtimePluginSystemManager = this.container.resolve<RuntimePluginSystemManager>('RuntimePluginSystemManager');

@@ -40,9 +40,9 @@ describe('SE-OS v2.0 Milestone 1 — Kernel Bootstrap Suite', () => {
     expect(workers[2].name).toBe('Charlie');
     expect(workers[2].role).toBe('QA Engineer');
     expect(workers[3].name).toBe('Diana');
-    expect(workers[3].role).toBe('Documentation Engineer');
+    expect(workers[3].role).toBe('Frontend & UX Documentation Engineer');
     expect(workers[4].name).toBe('Eve');
-    expect(workers[4].role).toBe('Research Engineer');
+    expect(workers[4].role).toBe('Research & DevOps Engineer');
   });
 
   it('should spawn, list, stop, and restart workers via LocalProcessSupervisor', async () => {

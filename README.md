@@ -19,6 +19,12 @@ values as `REAL TOKENS`. Providers that do not expose usage data, currently
 Antigravity, are explicitly labeled `EST. TOKENS` and are never presented as
 billing-accurate.
 
+The default workforce roles are intentionally explicit: Alice owns architecture,
+Bob backend, Charlie QA/security, Diana frontend/UX plus documentation, and Eve
+research/devops. The primary dashboard keeps provider logs out of the CEO view
+and shows one concise workforce output panel with only task status and short
+progress text.
+
 ---
 
 ## 🏗 System Architecture Diagram

@@ -10,7 +10,7 @@ interface SimpleTerminalDashboardProps {
   onExit: () => void;
 }
 
-/** The primary operator surface: one CEO command terminal and one live terminal per worker. */
+/** The primary operator surface: one CEO input terminal and one concise workforce output terminal. */
 export const SimpleTerminalDashboard: React.FC<SimpleTerminalDashboardProps> = ({ snapshot, onSubmitGoal, onExit }) => {
   const { exit } = useApp();
   const [goal, setGoal] = useState('');
@@ -42,6 +42,14 @@ export const SimpleTerminalDashboard: React.FC<SimpleTerminalDashboardProps> = (
     }
   };
 
+  const workforceLines = snapshot.workers.map((worker) => {
+    const session = snapshot.aiSessions.find((item) => item.workerId === worker.id);
+    const isWorking = worker.status === 'BUSY' || session?.status === 'STREAMING';
+    const state = isWorking ? 'ÇALIŞIYOR' : session?.status === 'FAILED' ? 'HATA' : session ? 'TAMAMLANDI' : 'BEKLİYOR';
+    const task = (worker.currentTaskTitle || session?.prompt || 'Yeni görev bekliyor').replace(/\s+/g, ' ').slice(0, 120);
+    return { worker, state, task };
+  });
+
   return (
     <Box flexDirection="column" padding={1} width="100%">
       <Box borderStyle="double" borderColor="cyan" flexDirection="column" paddingX={1}>
@@ -54,21 +62,20 @@ export const SimpleTerminalDashboard: React.FC<SimpleTerminalDashboardProps> = (
         </Box>
       </Box>
 
-      <Box marginTop={1} flexDirection="column">
-        {snapshot.workers.map((worker) => {
-          const session = snapshot.aiSessions.find((item) => item.workerId === worker.id);
-          return (
-            <Box key={worker.id} borderStyle="single" borderColor={worker.status === 'BUSY' ? 'green' : 'gray'} flexDirection="column" paddingX={1} marginBottom={1}>
-              <Box justifyContent="space-between">
-                <Text bold color={worker.status === 'BUSY' ? 'green' : 'cyan'}>{worker.name} / {worker.role}</Text>
-                <Text color={worker.status === 'BUSY' ? 'yellow' : 'gray'}>{worker.assignedProvider} [{worker.status}]</Text>
-              </Box>
-              {worker.currentTaskTitle && <Text color="white">TASK: {worker.currentTaskTitle}</Text>}
-              {session?.streamingOutput?.slice(-4).map((line, index) => <Text key={`${session.sessionId}-${index}`} color="gray">  {line}</Text>)}
-              {!session && <Text color="gray">  idle — waiting for CEO command</Text>}
+      <Box marginTop={1} borderStyle="single" borderColor="green" flexDirection="column" paddingX={1}>
+        <Text bold color="green">WORKFORCE OUTPUT</Text>
+        <Text color="gray">Ham provider JSON’u yerine yalnızca görev durumu gösterilir.</Text>
+        {workforceLines.map(({ worker, state, task }) => (
+          <Box key={worker.id} flexDirection="column" marginTop={1}>
+            <Box justifyContent="space-between">
+              <Text bold color={state === 'ÇALIŞIYOR' ? 'yellow' : state === 'HATA' ? 'red' : 'cyan'}>
+                {state === 'ÇALIŞIYOR' ? '▶' : state === 'HATA' ? '✖' : state === 'TAMAMLANDI' ? '✓' : '○'} {worker.name} — {state}
+              </Text>
+              <Text color="gray">{worker.assignedProvider}</Text>
             </Box>
-          );
-        })}
+            <Text color="gray">  {worker.role}: {state === 'ÇALIŞIYOR' ? 'görevi üzerinde çalışıyor' : task}</Text>
+          </Box>
+        ))}
       </Box>
     </Box>
   );
