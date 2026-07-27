@@ -37,4 +37,9 @@ describe('role-specific worker skills', () => {
       fs.rmSync(workspace, { recursive: true, force: true });
     }
   });
+
+  it('falls back to role matching for configured workers with custom names', () => {
+    const worker = new Worker('custom-qa', 'Test Specialist', 'QA & Accessibility Engineer', 'QA');
+    expect(getAssignedSkillNames(worker)).toEqual(WORKER_SKILL_MANIFEST.diana);
+  });
 });

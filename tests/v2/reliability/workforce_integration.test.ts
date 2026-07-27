@@ -40,6 +40,26 @@ describe('workforce end-to-end invariants', () => {
     expect(fs.readFileSync(path.join(target, 'worker-output.txt'), 'utf8')).toBe('created by worker');
   });
 
+  it('does not leak runtime worker skills into the user project output', () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'se-workforce-skills-'));
+    tempRoots.push(root);
+    const target = path.join(root, 'target');
+    const stagingBase = path.join(root, 'staging');
+    fs.mkdirSync(path.join(target, '.agents', 'skills', 'user-skill'), { recursive: true });
+    fs.writeFileSync(path.join(target, '.agents', 'skills', 'user-skill', 'SKILL.md'), 'keep user skill');
+
+    const engine = new WorkspaceEngine(stagingBase);
+    const shared = engine.createProjectWorkspace('proj-skills', target);
+    fs.mkdirSync(path.join(shared.isolatedPath, '.agents', 'skills', 'playwright'), { recursive: true });
+    fs.writeFileSync(path.join(shared.isolatedPath, '.agents', 'skills', 'playwright', 'SKILL.md'), 'runtime skill');
+    fs.writeFileSync(path.join(shared.isolatedPath, 'app.txt'), 'app');
+    engine.syncProjectWorkspace(shared.isolatedPath, target);
+
+    expect(fs.existsSync(path.join(target, '.agents', 'skills', 'playwright'))).toBe(false);
+    expect(fs.readFileSync(path.join(target, '.agents', 'skills', 'user-skill', 'SKILL.md'), 'utf8')).toBe('keep user skill');
+    expect(fs.readFileSync(path.join(target, 'app.txt'), 'utf8')).toBe('app');
+  });
+
   it('carries the project workspace into every generated mission plan', async () => {
     const plan = await new DefaultMissionPlanningStrategy().planMission('mission-test', 'Create an API', {
       executionWorkspacePath: '/tmp/shared-project-workspace',

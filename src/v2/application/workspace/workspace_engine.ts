@@ -90,15 +90,20 @@ export class WorkspaceEngine extends EventEmitter {
     this.copyTree(workspacePath, targetPath, false);
   }
 
-  private copyTree(source: string, destination: string, skipProjectMetadata: boolean): void {
+  private copyTree(source: string, destination: string, skipProjectMetadata: boolean, relativePath = ''): void {
     if (!fs.existsSync(source)) return;
     for (const entry of fs.readdirSync(source, { withFileTypes: true })) {
       if (['.git', 'node_modules', '.se_workspaces', '.se-worktrees', 'dist', 'se_company.db', 'se_company.db-shm', 'se_company.db-wal'].includes(entry.name)) continue;
+      const entryRelativePath = relativePath ? path.join(relativePath, entry.name) : entry.name;
+      // Skills are runtime support files for isolated workers, never user project output.
+      // Keep them available inside .se_workspaces, but do not leak them into Documents or
+      // another target folder when the generated project is materialized.
+      if (!skipProjectMetadata && (entryRelativePath === '.agents/skills' || entryRelativePath.startsWith('.agents/skills/'))) continue;
       const sourcePath = path.join(source, entry.name);
       const destinationPath = path.join(destination, entry.name);
       if (entry.isDirectory()) {
         fs.mkdirSync(destinationPath, { recursive: true });
-        this.copyTree(sourcePath, destinationPath, skipProjectMetadata);
+        this.copyTree(sourcePath, destinationPath, skipProjectMetadata, entryRelativePath);
       } else if (entry.isFile()) {
         fs.mkdirSync(path.dirname(destinationPath), { recursive: true });
         fs.copyFileSync(sourcePath, destinationPath);

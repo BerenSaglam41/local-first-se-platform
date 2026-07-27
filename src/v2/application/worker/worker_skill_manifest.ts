@@ -16,7 +16,35 @@ export const WORKER_SKILL_MANIFEST: Record<string, string[]> = {
 };
 
 function workerKey(worker?: Worker): string {
-  return worker?.name.trim().toLowerCase().split(/\s+/)[0] || '';
+  if (!worker) return '';
+  const idKey = worker.id.replace(/^emp-/, '').trim().toLowerCase();
+  const nameKey = worker.name.trim().toLowerCase().split(/\s+/)[0] || '';
+  if (WORKER_SKILL_MANIFEST[idKey]) return idKey;
+  if (WORKER_SKILL_MANIFEST[nameKey]) return nameKey;
+
+  const role = worker.role.toLowerCase();
+  if (/architect|planner/.test(role)) return 'alice';
+  if (/software|backend|engineer/.test(role) && !/security|reliability|qa/.test(role)) return 'bob';
+  if (/security|reliability/.test(role)) return 'charlie';
+  if (/qa|quality|accessibility/.test(role)) return 'diana';
+  if (/research|release|dependency/.test(role)) return 'eve';
+  return '';
+}
+
+function findSkillsRoot(): string {
+  const candidates = [process.env.SEOS_SKILLS_ROOT, process.cwd()];
+  if (process.argv[1]) candidates.push(path.dirname(process.argv[1]));
+  for (const start of candidates.filter(Boolean) as string[]) {
+    let current = path.resolve(start);
+    for (;;) {
+      const candidate = path.join(current, '.agents/skills');
+      if (fs.existsSync(candidate)) return candidate;
+      const parent = path.dirname(current);
+      if (parent === current) break;
+      current = parent;
+    }
+  }
+  return path.resolve(process.cwd(), '.agents/skills');
 }
 
 export function getAssignedSkillNames(worker?: Worker): string[] {
@@ -31,7 +59,7 @@ export function getWorkerSkillBootstrap(worker?: Worker): string {
 
 /** Copy the selected, already-installed skills to the worker's isolated workspace. */
 export function installWorkerSkills(workspacePath: string, worker?: Worker): string[] {
-  const sourceRoot = path.resolve(process.cwd(), '.agents/skills');
+  const sourceRoot = findSkillsRoot();
   const installed: string[] = [];
   for (const skill of getAssignedSkillNames(worker)) {
     const source = path.join(sourceRoot, skill);
