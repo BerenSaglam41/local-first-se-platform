@@ -1,4 +1,6 @@
 import React, { useState, useEffect } from 'react';
+import * as os from 'os';
+import * as path from 'path';
 import { Box, Text, useApp, useInput } from 'ink';
 import { TelemetryAggregator } from '../../application/telemetry/telemetry_aggregator.js';
 import { TelemetrySnapshot } from '../../contracts/itelemetry_aggregator.js';
@@ -13,9 +15,10 @@ import { DashboardTab } from './components/tabs/DashboardTab.js';
 import { WorkersTab } from './components/tabs/WorkersTab.js';
 import { WorkspaceTab } from './components/tabs/WorkspaceTab.js';
 import { TerminalsTab } from './components/tabs/TerminalsTab.js';
-import { ChatTab } from './components/tabs/ChatTab.js';
+import { ChatMessage, ChatTab } from './components/tabs/ChatTab.js';
 import { VerificationTab } from './components/tabs/VerificationTab.js';
 import { LogsTab } from './components/tabs/LogsTab.js';
+import { SimpleTerminalDashboard } from './components/SimpleTerminalDashboard.js';
 import { ProjectWizard } from './components/ProjectWizard.js';
 import { ProjectSelector } from './components/ProjectSelector.js';
 import { Kernel } from '../../kernel/kernel.js';
@@ -27,16 +30,33 @@ interface TuiAppProps {
   onExit?: () => void;
 }
 
+function thisDocumentsProjectPath(goal: string): string {
+  const named = goal.match(/(?:adında|isimli|named|called)\s+["']?([a-zA-Z0-9][a-zA-Z0-9_-]*)/i)?.[1];
+  const fallback = goal.toLowerCase().includes('todo') ? 'ceo-todo-app' : `se-os-project-${Date.now()}`;
+  const slug = (named || fallback).toLowerCase().replace(/[^a-z0-9_-]+/g, '-').replace(/^-+|-+$/g, '') || fallback;
+  return path.join(os.homedir(), 'Documents', slug);
+}
+
 export const TuiApp: React.FC<TuiAppProps> = ({ telemetryAggregator, kernel, onExit }) => {
   const { exit } = useApp();
   const [screenManager] = useState(() => new ScreenManager());
-  const [currentScreen, setCurrentScreen] = useState<TuiScreenType>('STARTUP');
+  const [currentScreen, setCurrentScreen] = useState<TuiScreenType>('PROJECT_EXECUTION');
   const [activeTab, setActiveTab] = useState<SeOsTabType>('DASHBOARD');
   const [snapshot, setSnapshot] = useState<TelemetrySnapshot>(() => telemetryAggregator.getSnapshot());
   // The project this conversation is about. Set once by the first runProject() call and reused
   // by every subsequent chat turn via continueProject() — this is what makes the chat an ongoing
   // conversation against one real workspace instead of a fresh project per message.
   const [activeProjectId, setActiveProjectId] = useState<string | undefined>(undefined);
+  // Keep chat history above ChatTab. ChatTab is intentionally unmounted when another tab is
+  // selected; storing messages here prevents Esc -> Dashboard -> Chat from losing the session.
+  const [chatMessages, setChatMessages] = useState<ChatMessage[]>([
+    {
+      id: 'm1',
+      sender: 'SYSTEM',
+      text: 'SE-OS Interactive Chat Session Ready. Type any feature request to evolve project.',
+      timestamp: new Date().toLocaleTimeString(),
+    },
+  ]);
 
   useEffect(() => {
     const timer = setInterval(() => {
@@ -96,22 +116,54 @@ export const TuiApp: React.FC<TuiAppProps> = ({ telemetryAggregator, kernel, onE
       return { success: false, summary: 'Kernel not available.' };
     }
 
+    // The simplified CEO terminal has no separate Workers tab. Keep provider changes as a
+    // local command so the operator can hot-swap one worker without starting an AI mission.
+    const workerCommand = chatPrompt.trim().match(/^\/worker\s+([^\s]+)\s+([^\s]+)$/i);
+    if (workerCommand) {
+      const workerToken = workerCommand[1].toLowerCase();
+      const providerToken = workerCommand[2].toLowerCase();
+      const worker = kernel.getWorkerStore().list().find((candidate) =>
+        candidate.id.toLowerCase() === workerToken || candidate.name.toLowerCase() === workerToken
+      );
+      const providerAliases: Record<string, string> = {
+        claude: 'plugin-claude-code',
+        codex: 'plugin-codex-cli',
+        antigravity: 'plugin-antigravity',
+        agy: 'plugin-antigravity',
+      };
+      const providerId = providerAliases[providerToken] || providerToken;
+      const provider = kernel.getProviderRegistry().listProviders().find((candidate) => candidate.id === providerId);
+      if (!worker) return { success: false, summary: `Worker bulunamadı: ${workerCommand[1]}. Kullanım: /worker Alice antigravity` };
+      if (!provider) return { success: false, summary: `Provider bulunamadı: ${workerCommand[2]}. Kullanılabilir: Claude, Codex, Antigravity` };
+      worker.assignedProviderId = provider.id;
+      return { success: true, summary: `✔ ${worker.name} artık ${provider.name} kullanacak. Bir sonraki görevde geçerli.` };
+    }
+
     try {
       const orchestrator = kernel.getProjectLifecycleOrchestrator();
-      const projectId = activeProjectId || orchestrator.getLatestProjectId();
-      const currentState = projectId ? orchestrator.getState(projectId) : undefined;
-      if (currentState?.status === 'PLANNING' || currentState?.status === 'EXECUTING_MISSIONS') {
-        return {
-          success: false,
-          summary: `Mevcut proje hâlâ çalışıyor. Bu proje tamamlandıktan sonra yeni komut gönderebilirsin. (${projectId})`,
-        };
+      const candidateProjectId = activeProjectId || orchestrator.getLatestProjectId();
+      const candidateState = candidateProjectId ? orchestrator.getState(candidateProjectId) : undefined;
+      const isActiveProject = candidateState?.status === 'PLANNING' || candidateState?.status === 'EXECUTING_MISSIONS';
+      const projectId = isActiveProject ? candidateProjectId : undefined;
+
+      // A follow-up entered while the first mission is still running must not be lost. Wait for
+      // the same project to leave its active state, then continue that same conversation/workspace.
+      // The old behavior returned an error-like message and made the chat look broken even though
+      // the first task was healthy.
+      if (projectId) {
+        while (true) {
+          const currentState = orchestrator.getState(projectId);
+          const isRunning = currentState?.status === 'PLANNING' || currentState?.status === 'EXECUTING_MISSIONS';
+          if (!isRunning) break;
+          await new Promise((resolve) => setTimeout(resolve, 250));
+        }
       }
 
       const result = projectId
         ? await orchestrator.continueProject(projectId, chatPrompt)
-        : await orchestrator.runProject(chatPrompt);
+        : await orchestrator.runProject(chatPrompt, { absolutePath: thisDocumentsProjectPath(chatPrompt) });
 
-      if (!activeProjectId) setActiveProjectId(result.state.projectId);
+      setActiveProjectId(result.state.projectId);
       telemetryAggregator.logMessage(
         result.success ? 'SUCCESS' : 'ERROR',
         result.success ? `Continued project for "${chatPrompt}"` : `Chat execution failed: ${result.error || result.summary}`
@@ -200,16 +252,7 @@ export const TuiApp: React.FC<TuiAppProps> = ({ telemetryAggregator, kernel, onE
       )}
 
       {currentScreen === 'PROJECT_EXECUTION' && (
-        <Box flexDirection="column" width="100%">
-          <TabHeader activeTab={activeTab} onSelectTab={setActiveTab} />
-          {activeTab === 'DASHBOARD' && <DashboardTab snapshot={snapshot} />}
-          {activeTab === 'WORKERS' && <WorkersTab snapshot={snapshot} kernel={kernel} />}
-          {activeTab === 'WORKSPACE' && <WorkspaceTab snapshot={snapshot} />}
-          {activeTab === 'TERMINALS' && <TerminalsTab snapshot={snapshot} />}
-          {activeTab === 'CHAT' && <ChatTab snapshot={snapshot} kernel={kernel} onSubmitChatGoal={handleChatGoal} />}
-          {activeTab === 'VERIFICATION' && <VerificationTab snapshot={snapshot} />}
-          {activeTab === 'LOGS' && <LogsTab snapshot={snapshot} />}
-        </Box>
+        <SimpleTerminalDashboard snapshot={snapshot} onSubmitGoal={handleChatGoal} onExit={() => onExit?.()} />
       )}
     </Box>
   );

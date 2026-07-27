@@ -55,6 +55,7 @@ export const SimpleTerminalDashboard: React.FC<SimpleTerminalDashboardProps> = (
       <Box borderStyle="double" borderColor="cyan" flexDirection="column" paddingX={1}>
         <Text bold color="cyan">CEO TERMINAL  /  SE-OS REAL WORKFORCE</Text>
         <Text color="gray">Claude · Codex · Antigravity  |  Ctrl+C: exit</Text>
+        <Text color="gray">Provider değiştir: /worker Alice antigravity</Text>
         {ceoLines.slice(-6).map((line, index) => <Text key={`${line}-${index}`} color="yellow">{line}</Text>)}
         <Box>
           <Text bold color="green">CEO &gt; </Text>
