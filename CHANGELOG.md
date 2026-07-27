@@ -6,6 +6,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 
+## [v2.0.0-m29.7] - 2026-07-27
+
+### Fixed (M29.1 Fix #4: Gemini CLI Integration & Non-Interactive Directory Approval)
+- Added `plugin-gemini-cli` to `PROVIDER_CATALOG` in `src/v2/application/providers/provider_catalog.ts`.
+- Added non-interactive trusted directory flags (`--approval-level y`) and `GEMINI_FLAGS` environment variable support.
+- Registered `gemini` alias in `tui_app.tsx` `/worker` prompt handler.
+
+
 ## [v2.0.0-m29.6] - 2026-07-27
 
 ### Fixed (M29.1 Fix #5: Chat Tab Keyboard Focus & Navigation)

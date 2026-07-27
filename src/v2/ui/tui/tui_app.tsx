@@ -133,11 +133,12 @@ export const TuiApp: React.FC<TuiAppProps> = ({ telemetryAggregator, kernel, onE
         codex: 'plugin-codex-cli',
         antigravity: 'plugin-antigravity',
         agy: 'plugin-antigravity',
+        gemini: 'plugin-gemini-cli',
       };
       const providerId = providerAliases[providerToken] || providerToken;
       const provider = kernel.getProviderRegistry().listProviders().find((candidate) => candidate.id === providerId);
       if (!worker) return { success: false, summary: `Worker bulunamadı: ${workerCommand[1]}. Kullanım: /worker Alice antigravity` };
-      if (!provider) return { success: false, summary: `Provider bulunamadı: ${workerCommand[2]}. Kullanılabilir: Claude, Codex, Antigravity` };
+      if (!provider) return { success: false, summary: `Provider bulunamadı: ${workerCommand[2]}. Kullanılabilir: Claude, Codex, Antigravity, Gemini` };
       worker.assignedProviderId = provider.id;
       return { success: true, summary: `✔ ${worker.name} artık ${provider.name} kullanacak. Bir sonraki görevde geçerli.` };
     }
