@@ -317,6 +317,29 @@ export class WorkerExecutionEngine extends EventEmitter {
     }
   }
 
+  /** Read-only provider pass used by QA/security reviewers. */
+  async reviewTask(request: { taskId: string; missionId: string; workerId: string; workspacePath: string; subjectWorkerId: string; goal: string }): Promise<{ approved: boolean; feedback: string; raw: string }> {
+    const worker = this.workerStore?.get(request.workerId);
+    const result = await this.reasoningCoordinator.requestReasoning({
+      requestId: `review-${request.taskId}-${Date.now()}`,
+      taskId: `review-${request.taskId}`,
+      missionId: request.missionId,
+      workerId: request.workerId,
+      goal: `${getWorkerSpecialtyProfile(worker)}\n\nInspect the existing files in '${request.workspacePath}' produced by ${request.subjectWorkerId}. Do not edit files. Review behavior, security, reliability, tests, and regressions.\n\nReturn exactly:\nVERDICT: APPROVE or REJECT\nFEEDBACK: one concise actionable explanation.\n\nREQUEST UNDER REVIEW: ${request.goal}`,
+      context: {
+        workspacePath: request.workspacePath,
+        resumeConversation: false,
+        constraints: [`Read-only review of '${request.workspacePath}'. Do not create or modify files.`],
+        environment: this.buildRuntimeEnvironment(worker?.cliProfilePath),
+      },
+      timeoutMs: 120000,
+    });
+    const raw = result.response?.responseText?.trim() || result.error || 'Reviewer returned no decision.';
+    const verdict = raw.match(/VERDICT\s*:\s*(APPROVE|REJECT)/i)?.[1]?.toUpperCase();
+    const feedback = raw.match(/FEEDBACK\s*:\s*([\s\S]*)/i)?.[1]?.trim() || raw;
+    return { approved: result.success && verdict === 'APPROVE', feedback, raw };
+  }
+
   getReport(executionId: string): ExecutionReport | undefined {
     return this.reports.get(executionId);
   }

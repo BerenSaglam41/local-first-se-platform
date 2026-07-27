@@ -137,10 +137,12 @@ export function createFakeClaudeSpawner(options: {
   return (executable: string, args: string[], spawnOptions?: CliSpawnOptions) => {
     if (recorder) recorder.calls.push({ executable, args, cwd: spawnOptions?.cwd, env: spawnOptions?.env });
     const child = new FakeChildProcess();
+    const isReview = args.join(' ').includes('VERDICT: APPROVE or REJECT');
+    const effectiveStdout = isReview ? 'VERDICT: APPROVE\nFEEDBACK: Fake review passed.' : stdout;
     // Defer so .on()/.stdout.on() listeners registered right after spawn() returns are attached
     // first — mirrors how a real child process emits data asynchronously.
     setImmediate(() => {
-      if (stdout) child.stdout.emit('data', Buffer.from(stdout, 'utf8'));
+      if (effectiveStdout) child.stdout.emit('data', Buffer.from(effectiveStdout, 'utf8'));
       if (stderr) child.stderr.emit('data', Buffer.from(stderr, 'utf8'));
       child.emit('close', exitCode);
     });

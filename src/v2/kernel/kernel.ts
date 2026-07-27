@@ -116,6 +116,14 @@ export class Kernel implements IKernel {
     collaborationEngine.setReviewRejectionHandler((taskId, reviewerId, missionId, feedback) =>
       missionExecutionOrchestrator.retryTaskAfterReview(taskId, reviewerId, missionId, feedback)
     );
+    missionExecutionOrchestrator.setReviewRunner((request) => workerExecutionEngine.reviewTask({
+      taskId: request.taskId,
+      missionId: request.missionId,
+      workerId: request.reviewerId,
+      workspacePath: request.workspacePath,
+      subjectWorkerId: request.developerId,
+      goal: request.goal,
+    }));
     const projectLifecycleStrategy = new DefaultProjectLifecycleStrategy(autonomousPlanner, missionEngine, missionExecutionOrchestrator);
     const projectLifecycleOrchestrator = new ProjectLifecycleOrchestrator(projectLifecycleStrategy, eventStore, workspaceEngine, workforceRepository);
     const telemetryAggregator = new TelemetryAggregator(

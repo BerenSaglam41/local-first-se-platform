@@ -22,6 +22,7 @@ export class MissionExecutionOrchestrator extends EventEmitter {
   private reportsByMission = new Map<string, Record<string, any>>();
   private reviewRepairAttempts = new Map<string, number>();
   private readonly maxReviewRepairAttempts = 3;
+  private reviewRunner?: (request: { taskId: string; missionId: string; reviewerId: string; developerId: string; workspacePath: string; goal: string }) => Promise<{ approved: boolean; feedback: string; raw: string }>;
   private defaultPolicy: MissionExecutionPolicy = {
     maxParallelWorkers: 3,
     maxTaskRetries: 2,
@@ -204,6 +205,39 @@ export class MissionExecutionOrchestrator extends EventEmitter {
           reports[task.id] = lastReport ? { ...lastReport, verification: lastVerification } : lastReport;
 
           if (taskSuccess) {
+            // Make hand-off visible to the team. Review requests are recorded, but verification
+            // is also a gate: a real reviewer reads the workspace before downstream work unlocks.
+            const reviewer = plan.tasks.find(
+              (candidate) => candidate.requiredCapability === 'QA' && candidate.assignedWorkerId && candidate.assignedWorkerId !== task.assignedWorkerId
+            );
+            let reviewApproved = true;
+            if (this.collaborationEngine && task.assignedWorkerId && reviewer?.assignedWorkerId) {
+              await this.collaborationEngine.requestReview(task.id, task.assignedWorkerId, reviewer.assignedWorkerId, missionId);
+              if (this.reviewRunner) {
+                const review = await this.reviewRunner({
+                  taskId: task.id,
+                  missionId,
+                  reviewerId: reviewer.assignedWorkerId,
+                  developerId: task.assignedWorkerId,
+                  workspacePath: plan.workspacePath || policy.workspacePath || '',
+                  goal: task.description || task.title,
+                });
+                if (review.approved) {
+                  await this.collaborationEngine.approveReview(task.id, reviewer.assignedWorkerId, missionId, review.feedback);
+                } else {
+                  await this.collaborationEngine.rejectReview(task.id, reviewer.assignedWorkerId, missionId, review.feedback);
+                }
+                reviewApproved = this.collaborationEngine.getReviewWorkflow().getReview(task.id)?.status === 'APPROVED';
+              }
+            }
+            if (!reviewApproved) {
+              task.status = 'FAILED';
+              await this.persistTask(task, missionId, plan.projectId, 'FAILED');
+              state.failedTaskIds.push(task.id);
+              this.emitEvent('TaskReviewGateFailed', task.id, { missionId, reviewerId: reviewer?.assignedWorkerId });
+              return;
+            }
+
             task.status = 'COMPLETED';
             await this.persistTask(task, missionId, plan.projectId, 'COMPLETED');
             state.completedTaskIds.push(task.id);
@@ -214,14 +248,6 @@ export class MissionExecutionOrchestrator extends EventEmitter {
               workerId: task.assignedWorkerId,
             });
 
-            // Make hand-off visible to the team. Review requests are recorded, but verification
-            // remains the execution gate; a future human/AI reviewer can approve or reject it.
-            const reviewer = plan.tasks.find(
-              (candidate) => candidate.requiredCapability === 'QA' && candidate.assignedWorkerId && candidate.assignedWorkerId !== task.assignedWorkerId
-            );
-            if (this.collaborationEngine && task.assignedWorkerId && reviewer?.assignedWorkerId) {
-              await this.collaborationEngine.requestReview(task.id, task.assignedWorkerId, reviewer.assignedWorkerId, missionId);
-            }
             if (this.collaborationEngine && task.assignedWorkerId) {
               for (const downstream of plan.tasks.filter((candidate) => candidate.dependencies.includes(task.id))) {
                 if (!downstream.assignedWorkerId || downstream.assignedWorkerId === task.assignedWorkerId) continue;
@@ -321,6 +347,10 @@ export class MissionExecutionOrchestrator extends EventEmitter {
     return this.dispatcher;
   }
 
+  setReviewRunner(runner: (request: { taskId: string; missionId: string; reviewerId: string; developerId: string; workspacePath: string; goal: string }) => Promise<{ approved: boolean; feedback: string; raw: string }>): void {
+    this.reviewRunner = runner;
+  }
+
   /** Reopens a rejected review as a real worker execution, then runs verification again. */
   async retryTaskAfterReview(taskId: string, reviewerId: string, missionId: string, feedback: string): Promise<void> {
     const plan = this.plans.get(missionId);
@@ -361,12 +391,27 @@ export class MissionExecutionOrchestrator extends EventEmitter {
     this.reportsByMission.get(missionId)![taskId] = report ? { ...report, verification } : report;
 
     if (result.success && report?.status === 'COMPLETED' && verification?.success) {
-      task.status = 'COMPLETED';
-      await this.persistTask(task, missionId, plan.projectId, 'COMPLETED');
-      if (!state.completedTaskIds.includes(taskId)) state.completedTaskIds.push(taskId);
-      state.failedTaskIds = state.failedTaskIds.filter((id) => id !== taskId);
-      await this.collaborationEngine?.approveReview(taskId, reviewerId, missionId, 'Auto-repair passed verification.');
-      this.emitEvent('TaskAutoRepaired', taskId, { missionId, reviewerId, feedback, attempt: attempts });
+      const review = this.reviewRunner
+        ? await this.reviewRunner({ taskId, missionId, reviewerId, developerId: task.assignedWorkerId || 'unknown', workspacePath: plan.workspacePath || '', goal: task.description || task.title })
+        : { approved: true, feedback: 'Auto-repair passed verification.', raw: '' };
+      if (review.approved) {
+        task.status = 'COMPLETED';
+        await this.persistTask(task, missionId, plan.projectId, 'COMPLETED');
+        if (!state.completedTaskIds.includes(taskId)) state.completedTaskIds.push(taskId);
+        state.failedTaskIds = state.failedTaskIds.filter((id) => id !== taskId);
+        await this.collaborationEngine?.approveReview(taskId, reviewerId, missionId, review.feedback);
+        this.emitEvent('TaskAutoRepaired', taskId, { missionId, reviewerId, feedback: review.feedback, attempt: attempts });
+      } else {
+        // rejectReview invokes the same repair handler again, bounded by maxReviewRepairAttempts.
+        await this.collaborationEngine?.rejectReview(taskId, reviewerId, missionId, review.feedback);
+        const recovered = this.collaborationEngine?.getReviewWorkflow().getReview(taskId)?.status === 'APPROVED';
+        if (!recovered) {
+          task.status = 'FAILED';
+          await this.persistTask(task, missionId, plan.projectId, 'FAILED');
+          if (!state.failedTaskIds.includes(taskId)) state.failedTaskIds.push(taskId);
+        }
+        this.emitEvent('TaskAutoRepairReviewRejected', taskId, { missionId, reviewerId, feedback: review.feedback, attempt: attempts });
+      }
     } else {
       task.status = 'FAILED';
       await this.persistTask(task, missionId, plan.projectId, 'FAILED');
