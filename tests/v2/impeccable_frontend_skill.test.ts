@@ -20,6 +20,11 @@ describe('Impeccable frontend skill routing', () => {
     expect(shouldUseImpeccableFrontendSkill(backend, 'Add database schema and JWT middleware')).toBe(false);
   });
 
+  it('does not load the browser design workflow for a QA documentation task', () => {
+    const diana = new Worker('diana', 'Diana', 'QA & Accessibility Engineer', 'QA', ['QA', 'accessibility', 'screenshot']);
+    expect(shouldUseImpeccableFrontendSkill(diana, 'Generate API documentation and OpenAPI specifications')).toBe(false);
+  });
+
   it('installs the complete skill package into the worker workspace', () => {
     const workspace = fs.mkdtempSync(path.join(os.tmpdir(), 'seos-impeccable-'));
     expect(installImpeccableSkill(workspace)).toBe(true);

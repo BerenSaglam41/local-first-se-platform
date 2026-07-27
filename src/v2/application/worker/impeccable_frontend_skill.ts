@@ -14,10 +14,14 @@ INSTRUCTION: For UI/frontend work, read SKILL.md before editing, run its context
 
 const FRONTEND_SIGNALS = /front[- ]?end|ui|ux|css|style|design|responsive|component|landing|dashboard|form|screen|layout|visual|accessibility|mobile/i;
 
-/** Skill follows task capability, not assigned provider or worker name. */
+/** Skill follows the task capability, not merely a worker's QA/accessibility title. */
 export function shouldUseImpeccableFrontendSkill(worker: Worker | undefined, goal: string): boolean {
-  const workerText = worker ? `${worker.role} ${worker.department} ${worker.skills.join(' ')}` : '';
-  return FRONTEND_SIGNALS.test(`${workerText} ${goal}`);
+  // A QA worker may own accessibility, screenshot, or visual skills while reviewing an API or
+  // documentation task. Loading the full Impeccable package for those tasks needlessly expands
+  // the prompt and can make a headless provider spend minutes on browser-oriented work.
+  if (FRONTEND_SIGNALS.test(goal)) return true;
+  const workerText = worker ? `${worker.role} ${worker.skills.join(' ')}` : '';
+  return /frontend|front-end|product ui|ux engineer/i.test(workerText) && /ui|ux|component|screen|layout|design|style|visual/i.test(goal);
 }
 
 export function getImpeccableFrontendSkill(worker: Worker | undefined, goal: string): string {
