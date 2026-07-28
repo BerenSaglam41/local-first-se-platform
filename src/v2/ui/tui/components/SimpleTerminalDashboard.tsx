@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { Box, Text, useApp, useInput } from 'ink';
 import TextInput from 'ink-text-input';
 import SelectInput from 'ink-select-input';
+import * as path from 'path';
 import { TelemetrySnapshot } from '../../../contracts/itelemetry_aggregator.js';
 import { ChatSubmitResult } from './tabs/ChatTab.js';
 
@@ -21,7 +22,7 @@ export const SimpleTerminalDashboard: React.FC<SimpleTerminalDashboardProps> = (
   const [running, setRunning] = useState(false);
   const [menuMode, setMenuMode] = useState<'NONE' | 'SLASH' | 'AUTH' | 'WORKER_NAME' | 'WORKER_PROVIDER'>('NONE');
   const [selectedWorkerId, setSelectedWorkerId] = useState<string>('');
-
+  const [showWorkforceOutput, setShowWorkforceOutput] = useState<boolean>(false);
   useInput((_input, key) => {
     if (key.ctrl && _input === 'c') {
       onExit();
@@ -36,6 +37,7 @@ export const SimpleTerminalDashboard: React.FC<SimpleTerminalDashboardProps> = (
   const mainSlashItems = [
     { label: 'login        Login: choose provider (Claude, Codex, Antigravity, Gemini)', value: 'AUTH' },
     { label: 'logout       Logout from OAuth provider', value: 'LOGOUT' },
+    { label: 'hide         Toggle workforce output panel (Paneli Göster/Gizle)', value: 'HIDE' },
     { label: 'status       View authentication status & setup guide', value: 'STATUS' },
     { label: 'worker       Hot-swap worker AI provider (Worker-AI Ataması)', value: 'WORKER' },
     { label: 'terminals    Masaüstünde 5 adet fiziksel canlı OS terminal penceresi aç', value: 'TERMINALS' },
@@ -68,6 +70,13 @@ export const SimpleTerminalDashboard: React.FC<SimpleTerminalDashboardProps> = (
     const command = value.trim();
     if (!command || running) return;
     setGoal('');
+
+    if (command.toLowerCase() === '/hide' || command.toLowerCase() === '/output') {
+      setShowWorkforceOutput((prev) => !prev);
+      setCeoLines((prev) => [...prev.slice(-5), `✔ Workforce output paneli ${!showWorkforceOutput ? 'gösteriliyor' : 'gizlendi'}.`]);
+      return;
+    }
+
     setRunning(true);
     setCeoLines((prev) => [...prev.slice(-5), `CEO > ${command}`, 'Dispatched to real workers...']);
     try {
@@ -87,6 +96,11 @@ export const SimpleTerminalDashboard: React.FC<SimpleTerminalDashboardProps> = (
     } else if (item.value === 'WORKER') {
       setMenuMode('WORKER_NAME');
       setGoal('/worker');
+    } else if (item.value === 'HIDE') {
+      setMenuMode('NONE');
+      setGoal('');
+      setShowWorkforceOutput((prev) => !prev);
+      setCeoLines((prev) => [...prev.slice(-5), `✔ Workforce output paneli ${!showWorkforceOutput ? 'gösteriliyor' : 'gizlendi'}.`]);
     } else if (item.value === 'TERMINALS') {
       setMenuMode('NONE');
       setGoal('');
@@ -141,34 +155,42 @@ export const SimpleTerminalDashboard: React.FC<SimpleTerminalDashboardProps> = (
     return { worker, state, task: state === 'BLOKLANDI' ? 'Önceki görev başarısız; bu worker başlatılmadı' : task };
   });
 
-  const activeProviderName = snapshot.runtimeProviders.find((p) => p.active)?.name || 'Antigravity AI Engine';
+  const activeProviderName = snapshot.runtimeProviders.find((p) => p.active)?.name || snapshot.activeRuntimeProviderId || 'Antigravity AI Engine';
+  const workspaceFolder = path.basename(snapshot.verification?.workspacePath || process.cwd());
+  const gitBranch = snapshot.workers.map((w) => w.gitBranch).find((b) => !!b) || 'master *1';
+  const heapMemoryMb = Math.round(process.memoryUsage().heapUsed / 1024 / 1024);
+
+  const filterTerm = goal.startsWith('/') ? goal.slice(1).trim().toLowerCase() : '';
+  const filteredMainSlashItems = mainSlashItems.filter(
+    (item) => item.label.toLowerCase().includes(filterTerm) || item.value.toLowerCase().includes(filterTerm)
+  );
 
   return (
     <Box flexDirection="column" padding={1} width="100%">
-      {/* OMP Prompt Header Bar */}
+      {/* Real Dynamic OMP Prompt Header Bar */}
       <Box borderStyle="single" borderColor="blue" paddingX={1} justifyContent="space-between" width="100%">
         <Text bold color="magenta">π &gt; </Text>
         <Text bold color="cyan">⬡ {activeProviderName} </Text>
         <Text color="gray">· </Text>
-        <Text color="yellow">📁 ...local-first-se-platform </Text>
+        <Text color="yellow">📁 ...{workspaceFolder} </Text>
         <Text color="gray">&gt; </Text>
-        <Text color="green">⑂ master *1 </Text>
+        <Text color="green">⑂ {gitBranch} </Text>
         <Text color="gray">&gt; </Text>
-        <Text color="red">◫ 53.3%/1M ↺ </Text>
+        <Text color="red">◫ {heapMemoryMb}MB ↺ </Text>
         <Text color="gray">&gt; (sub) ──&gt;</Text>
       </Box>
 
       <Box borderStyle="double" borderColor="cyan" flexDirection="column" paddingX={1} marginTop={1}>
         <Text bold color="cyan">CEO TERMINAL  /  SE-OS REAL WORKFORCE</Text>
-        <Text color="gray">Type / for OMP menu  |  UP/DOWN Arrows to select  |  Ctrl+C: exit</Text>
+        <Text color="gray">Type / for OMP menu  |  UP/DOWN Arrows to select  |  /hide to toggle output  |  Ctrl+C: exit</Text>
         {ceoLines.slice(-6).map((line, index) => <Text key={`${line}-${index}`} color="yellow">{line}</Text>)}
 
         {/* OMP Style Interactive Dropdown Menu */}
-        {(goal === '/' || menuMode === 'AUTH' || menuMode === 'WORKER_NAME' || menuMode === 'WORKER_PROVIDER') && (
+        {(goal.startsWith('/') || menuMode === 'AUTH' || menuMode === 'WORKER_NAME' || menuMode === 'WORKER_PROVIDER') && (
           <Box marginTop={1} flexDirection="column" borderStyle="single" borderColor="cyan" paddingX={1}>
             <Text bold color="cyan">OMP MENU  /  Use UP/DOWN Arrows &amp; ENTER to Select</Text>
-            {goal === '/' && menuMode === 'NONE' && (
-              <SelectInput items={mainSlashItems} onSelect={handleSlashSelect} />
+            {goal.startsWith('/') && menuMode === 'NONE' && (
+              <SelectInput items={filteredMainSlashItems.length > 0 ? filteredMainSlashItems : mainSlashItems} onSelect={handleSlashSelect} />
             )}
             {menuMode === 'AUTH' && (
               <SelectInput items={authMenuItems} onSelect={handleAuthSelect} />
@@ -192,26 +214,28 @@ export const SimpleTerminalDashboard: React.FC<SimpleTerminalDashboardProps> = (
           <Text bold color="green">CEO &gt; </Text>
           <TextInput value={goal} onChange={(val) => {
             setGoal(val);
-            if (val === '/') setMenuMode('NONE');
+            if (!val.startsWith('/')) setMenuMode('NONE');
           }} onSubmit={submit} placeholder={running ? 'Workers are executing...' : 'Type / for OMP menu or enter goal...'} />
         </Box>
       </Box>
 
-      <Box marginTop={1} borderStyle="single" borderColor="green" flexDirection="column" paddingX={1}>
-        <Text bold color="green">WORKFORCE OUTPUT</Text>
-        <Text color="gray">Ham provider JSON’u yerine yalnızca görev durumu gösterilir.</Text>
-        {workforceLines.map(({ worker, state, task }) => (
-          <Box key={worker.id} flexDirection="column" marginTop={1}>
-            <Box justifyContent="space-between">
-              <Text bold color={state === 'ÇALIŞIYOR' ? 'yellow' : state === 'HATA' ? 'red' : state === 'BLOKLANDI' ? 'magenta' : 'cyan'}>
-                {state === 'ÇALIŞIYOR' ? '▶' : state === 'HATA' ? '✖' : state === 'BLOKLANDI' ? '!' : state === 'TAMAMLANDI' ? '✓' : '○'} {worker.name} — {state}
-              </Text>
-              <Text color="gray">{worker.assignedProvider}</Text>
+      {showWorkforceOutput && (
+        <Box marginTop={1} borderStyle="single" borderColor="green" flexDirection="column" paddingX={1}>
+          <Text bold color="green">WORKFORCE OUTPUT</Text>
+          <Text color="gray">Ham provider JSON’u yerine yalnızca görev durumu gösterilir. (Gizlemek için /hide yazın)</Text>
+          {workforceLines.map(({ worker, state, task }) => (
+            <Box key={worker.id} flexDirection="column" marginTop={1}>
+              <Box justifyContent="space-between">
+                <Text bold color={state === 'ÇALIŞIYOR' ? 'yellow' : state === 'HATA' ? 'red' : state === 'BLOKLANDI' ? 'magenta' : 'cyan'}>
+                  {state === 'ÇALIŞIYOR' ? '▶' : state === 'HATA' ? '✖' : state === 'BLOKLANDI' ? '!' : state === 'TAMAMLANDI' ? '✓' : '○'} {worker.name} — {state}
+                </Text>
+                <Text color="gray">{worker.assignedProvider}</Text>
+              </Box>
+              <Text color="gray">  {worker.role}: {state === 'ÇALIŞIYOR' ? 'görevi üzerinde çalışıyor' : task}</Text>
             </Box>
-            <Text color="gray">  {worker.role}: {state === 'ÇALIŞIYOR' ? 'görevi üzerinde çalışıyor' : task}</Text>
-          </Box>
-        ))}
-      </Box>
+          ))}
+        </Box>
+      )}
     </Box>
   );
 };

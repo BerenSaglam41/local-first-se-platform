@@ -6,6 +6,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 
+## [v2.0.0-m30.10] - 2026-07-28
+
+### Added (Dynamic Slash Menu Filtering, Hide Output Panel Toggle & Web Browser OAuth Redirect)
+- **Dynamic Slash Menu Autocomplete Filtering**: Fixed `/` menu filter matching (`goal.startsWith('/')`) in `SimpleTerminalDashboard.tsx` and `ChatTab.tsx` so typing letters after `/` (e.g. `/a`, `/au`, `/w`, `/work`) keeps the menu open and dynamically filters options as the user types.
+- **Default Hidden Workforce Panel & `/hide` Command**: Defaulted `showWorkforceOutput` state to `false` on boot for clean terminal space; typing `/hide` (or choosing `/hide` in slash menu) toggles workforce output panel visibility.
+- **Web Browser OAuth Redirect**: Updated `/auth` provider selection to launch the default web browser (`openPath('open', loginUrl)`) to the provider's OAuth / API Key console (Anthropic Console, OpenAI Platform, Google AI Studio) for real browser-based authentication.
+- **Live System Telemetry on OMP Header**: Dynamically populated `activeProviderName`, `workspaceFolder` (`path.basename`), `gitBranch`, and heap memory metrics on the top OMP prompt bar.
+
+
 ## [v2.0.0-m30.9] - 2026-07-28
 
 ### Added (Interactive Arrow-Key SelectInput Menus for Slash Commands)

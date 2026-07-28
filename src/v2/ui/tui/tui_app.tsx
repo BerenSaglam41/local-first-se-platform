@@ -165,9 +165,27 @@ export const TuiApp: React.FC<TuiAppProps> = ({ telemetryAggregator, kernel, onE
         gemini: `🔐 Gemini CLI Hesap Bağlama:\n1. Terminalde 'gcloud auth application-default login' çalıştırın veya GEMINI_API_KEY tanımlayın.\n2. Profil konumu: ~/.config/gemini/credentials.json\n3. Test etmek için: '/worker Diana gemini'`,
       };
 
+      const loginUrls: Record<string, string> = {
+        claude: 'https://console.anthropic.com/settings/keys',
+        codex: 'https://platform.openai.com/api-keys',
+        antigravity: 'https://aistudio.google.com/app/apikey',
+        gemini: 'https://aistudio.google.com/app/apikey',
+      };
+
       const key = Object.keys(guides).find((k) => providerArg.includes(k)) || providerArg;
+      const url = loginUrls[key];
+      if (url) {
+        try {
+          const command = process.platform === 'darwin' ? 'open' : 'explorer';
+          openPath(command, url);
+        } catch {
+          // Ignore browser open errors
+        }
+      }
+
       const guide = guides[key] || `Bilinmeyen sağlayıcı: ${providerArg}. Kullanılabilir: claude, codex, antigravity, gemini`;
-      return { success: true, summary: guide };
+      const redirectMsg = url ? `🌐 Tarayıcınız açılıyor (${url})... Lütfen açılan web sayfasında hesabınızla giriş yapın ve API anahtarınızı doğrulayın.\n\n` : '';
+      return { success: true, summary: `${redirectMsg}${guide}` };
     }
     const trimmedPrompt = chatPrompt.trim();
     const lowerPrompt = trimmedPrompt.toLowerCase();
