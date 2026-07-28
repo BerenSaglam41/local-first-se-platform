@@ -6,6 +6,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 
+## [v2.0.0-m30.19] - 2026-07-28
+
+### Fixed (Dropdown Menu Autocomplete & Dual-Submission Prevention)
+- **Dual-Submission Guard**: Fixed `submit()` in `SimpleTerminalDashboard.tsx` and `handleSend()` in `ChatTab.tsx` so partial slash command prefixes (such as `/` or `/termi`) typed in `TextInput` are ignored when the autocomplete menu is active.
+- **Clean Direct Selection**: Selecting items from `SelectInput` using `Enter` key (e.g. choosing `/terminals` from `/termi` autocomplete filter) executes strictly the target command without emitting an erroneous unknown command warning for the partial prefix.
+
 ## [v2.0.0-m30.18] - 2026-07-28
 
 ### Fixed & Enhanced (OMP Message Cards & Explicit Sender Attribution)

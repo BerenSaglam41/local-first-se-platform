@@ -141,6 +141,23 @@ export const ChatTab: React.FC<ChatTabProps> = ({ snapshot, onSubmitChatGoal, me
     const text = val.trim();
     if (!text) return;
 
+    if (menuMode !== 'NONE') return;
+
+    if (text.startsWith('/')) {
+      const knownFullCommands = [
+        '/auth', '/login', '/logout', '/worker', '/terminals', '/windows',
+        '/status', '/stats', '/help', '/yardim', '/hide', '/output', '/start', '/baslayalim'
+      ];
+      const firstWord = text.split(/\s+/)[0].toLowerCase();
+      const isKnownFullCommand = knownFullCommands.includes(firstWord);
+      const filterTerm = text.slice(1).trim().toLowerCase();
+      const filteredCount = slashMenuItems.filter(
+        (item: { label: string; value: string }) => item.label.toLowerCase().includes(filterTerm) || item.value.toLowerCase().includes(filterTerm)
+      ).length;
+      if (!isKnownFullCommand && filteredCount > 0) {
+        return;
+      }
+    }
     const userMsg: ChatMessage = {
       id: `m-${Date.now()}`,
       sender: 'USER',

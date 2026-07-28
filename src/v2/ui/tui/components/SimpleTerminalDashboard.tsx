@@ -80,8 +80,25 @@ export const SimpleTerminalDashboard: React.FC<SimpleTerminalDashboardProps> = (
   const submit = async (value: string) => {
     const command = value.trim();
     if (!command || running) return;
-    setGoal('');
 
+    if (menuMode !== 'NONE') {
+      return;
+    }
+
+    if (command.startsWith('/')) {
+      const knownFullCommands = [
+        '/auth', '/login', '/logout', '/worker', '/terminals', '/windows',
+        '/status', '/stats', '/help', '/yardim', '/hide', '/output', '/start', '/baslayalim'
+      ];
+      const firstWord = command.split(/\s+/)[0].toLowerCase();
+      const isKnownFullCommand = knownFullCommands.includes(firstWord);
+
+      if (!isKnownFullCommand && filteredMainSlashItems.length > 0) {
+        return;
+      }
+    }
+
+    setGoal('');
     const time = new Date().toLocaleTimeString();
     const userMsg = { id: `m-${Date.now()}`, sender: 'CEO' as const, text: command, timestamp: time };
     setMessages((prev) => [...prev.slice(-7), userMsg]);
