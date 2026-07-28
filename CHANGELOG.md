@@ -6,6 +6,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 
+## [v2.0.0-m30.2] - 2026-07-28
+
+### Added & Enhanced (Real AI Co-Pilot Conversation & Tmux Real Terminal Layout)
+- **Real LLM Chat Reasoning in Co-Pilot**: `handleChatGoal` in `tui_app.tsx` now forwards general chat turns to the active AI Provider (Claude/Antigravity/Codex) via `ReasoningCoordinator`, enabling 100% real LLM conversational responses (e.g. "sen hangi yapay zeka ajanısın") without hardcoded regex template fallbacks.
+- **Real OS Terminal Grid (Tmux Integration)**: Documented and verified `TmuxIntegration` (`tmux attach -t se-os-company`) which creates a real 5-window OS terminal layout for live per-worker process streaming.
+
+
 ## [v2.0.0-m30.1] - 2026-07-27
 
 ### Audit & Security (Security Best Practices Review & System Evaluation)

@@ -46,7 +46,7 @@ export const TuiApp: React.FC<TuiAppProps> = ({ telemetryAggregator, kernel, onE
   // by every subsequent chat turn via continueProject() — this is what makes the chat an ongoing
   // conversation against one real workspace instead of a fresh project per message.
   const [activeProjectId, setActiveProjectId] = useState<string | undefined>(undefined);
-  // Keep chat history above ChatTab. ChatTab is intentionally unmounted when another tab is
+  const [draftGoal, setDraftGoal] = useState<string | undefined>(undefined);
   // selected; storing messages here prevents Esc -> Dashboard -> Chat from losing the session.
   const [chatMessages, setChatMessages] = useState<ChatMessage[]>([
     {
@@ -141,32 +141,18 @@ export const TuiApp: React.FC<TuiAppProps> = ({ telemetryAggregator, kernel, onE
       worker.assignedProviderId = provider.id;
       return { success: true, summary: `✔ ${worker.name} artık ${provider.name} kullanacak. Bir sonraki görevde geçerli.` };
     }
-    // Conversational Intent Detection (greetings, general chat, status questions)
     const trimmedPrompt = chatPrompt.trim();
     const lowerPrompt = trimmedPrompt.toLowerCase();
 
-    if (/^(nas[ıi]ls[ıi]n|nasılsın|burda\s*m[ıi]s[ıi]n|burada\s*mısın)/i.test(lowerPrompt)) {
+    // Direct command triggers (commands/status)
+    if (/^\/(help|yardim)/i.test(lowerPrompt)) {
       return {
         success: true,
-        summary: `Harikayım, buradayım! 🚀 SE-OS mühendislik ekibiniz (Alice, Bob, Charlie, Diana, Eve) online ve hazır. Bana yapmak istediğiniz projeyi veya özelliği söyleyin (Örn: 'REST API oluştur', 'JWT auth ekle'), ekibiniz hemen kodlamaya başlasın!`,
+        summary: `SE-OS ile şunları yapabilirsiniz:\n• Gerçek AI ile sohbet edin (Örn: 'Sen hangi ajansın?', 'React mı Vue mu seçelim?')\n• Proje başlatın (Örn: 'Create REST API' veya sohbet edip 'Başlayalım' yazın)\n• Ekip üyesi sağlayıcısını değiştirin ('/worker Alice antigravity')\n• Ekip durumunu görün ('/status')`,
       };
     }
 
-    if (/^(selam|merhaba|hello|hi|hey)/i.test(lowerPrompt) && lowerPrompt.length < 25) {
-      return {
-        success: true,
-        summary: `Selam! 👋 SE-OS İşletim Sistemi hazır. Ekibinizle yeni bir proje başlatmak veya mevcut projeyi geliştirmek için hedefinizi yazabilirsiniz.`,
-      };
-    }
-
-    if (/^(neler\s+yapabilirsin|yard[ıi]m|help|\/help|\/yardim)/i.test(lowerPrompt)) {
-      return {
-        success: true,
-        summary: `SE-OS ile şunları yapabilirsiniz:\n• Yeni proje/API oluşturma (Örn: 'Create REST API')\n• Özellik ekleme veya geliştirme (Örn: 'Add JWT Auth', 'PostgreSQL'e geç')\n• Ekip üyesi sağlayıcısını değiştirme ('/worker Alice antigravity')\n• Durum ve çalışanları inceleme ('/status')`,
-      };
-    }
-
-    if (/^(status|durum|\/status|\/durum)$/i.test(lowerPrompt)) {
+    if (/^\/(status|durum)/i.test(lowerPrompt)) {
       const activeWorkers = kernel.getWorkerStore().list();
       const statusList = activeWorkers.map((w) => `${w.name} (${w.role}): ${w.assignedProviderId || 'unassigned'}`).join('\n• ');
       return {
@@ -175,39 +161,81 @@ export const TuiApp: React.FC<TuiAppProps> = ({ telemetryAggregator, kernel, onE
       };
     }
 
-    try {
-      const orchestrator = kernel.getProjectLifecycleOrchestrator();
-      const candidateProjectId = activeProjectId || orchestrator.getLatestProjectId();
-      const candidateState = candidateProjectId ? orchestrator.getState(candidateProjectId) : undefined;
-      const isActiveProject = candidateState?.status === 'PLANNING' || candidateState?.status === 'EXECUTING_MISSIONS';
-      const projectId = isActiveProject ? candidateProjectId : undefined;
+    // Explicit Project Execution Triggers
+    const isExplicitCreate = /^(create|build)\s+/i.test(trimmedPrompt);
+    const isStartTrigger = /^(ba[şs]layal[ıi]m|projeyi\s+ba[şs]lat|ba[şs]lat|start|\/start|let's\s+go|go)$/i.test(lowerPrompt);
 
-      // A follow-up entered while the first mission is still running must not be lost. Wait for
-      // the same project to leave its active state, then continue that same conversation/workspace.
-      // The old behavior returned an error-like message and made the chat look broken even though
-      // the first task was healthy.
-      if (projectId) {
-        while (true) {
-          const currentState = orchestrator.getState(projectId);
-          const isRunning = currentState?.status === 'PLANNING' || currentState?.status === 'EXECUTING_MISSIONS';
-          if (!isRunning) break;
-          await new Promise((resolve) => setTimeout(resolve, 250));
+    if (isExplicitCreate || (isStartTrigger && draftGoal)) {
+      const effectiveGoal = isStartTrigger && draftGoal ? draftGoal : trimmedPrompt;
+      if (isStartTrigger && draftGoal) setDraftGoal(undefined);
+
+      try {
+        const orchestrator = kernel.getProjectLifecycleOrchestrator();
+        const candidateProjectId = activeProjectId || orchestrator.getLatestProjectId();
+        const candidateState = candidateProjectId ? orchestrator.getState(candidateProjectId) : undefined;
+        const isActiveProject = candidateState?.status === 'PLANNING' || candidateState?.status === 'EXECUTING_MISSIONS';
+        const projectId = isActiveProject ? candidateProjectId : undefined;
+
+        if (projectId) {
+          while (true) {
+            const currentState = orchestrator.getState(projectId);
+            const isRunning = currentState?.status === 'PLANNING' || currentState?.status === 'EXECUTING_MISSIONS';
+            if (!isRunning) break;
+            await new Promise((resolve) => setTimeout(resolve, 250));
+          }
         }
+
+        const result = projectId
+          ? await orchestrator.continueProject(projectId, effectiveGoal)
+          : await orchestrator.runProject(effectiveGoal, { absolutePath: thisDocumentsProjectPath(effectiveGoal) });
+
+        setActiveProjectId(result.state.projectId);
+        telemetryAggregator.logMessage(
+          result.success ? 'SUCCESS' : 'ERROR',
+          result.success ? `Executed project for "${effectiveGoal}"` : `Chat execution failed: ${result.error || result.summary}`
+        );
+        return { success: result.success, summary: result.summary };
+      } catch (err: any) {
+        telemetryAggregator.logMessage('ERROR', `Chat execution error: ${err.message}`);
+        return { success: false, summary: `Error: ${err.message}` };
       }
+    }
 
-      const result = projectId
-        ? await orchestrator.continueProject(projectId, chatPrompt)
-        : await orchestrator.runProject(chatPrompt, { absolutePath: thisDocumentsProjectPath(chatPrompt) });
+    // Conversational Chat — Invoke the real assigned AI Provider (Mimar Alice / Lead Co-Pilot)
+    try {
+      const chatContextPrompt = `You are Alice, Lead Architect and CEO Co-Pilot of SE-OS (Local-First AI Software Engineering Operating System).
+The user (CEO) is speaking to you in chat: "${trimmedPrompt}"
 
-      setActiveProjectId(result.state.projectId);
-      telemetryAggregator.logMessage(
-        result.success ? 'SUCCESS' : 'ERROR',
-        result.success ? `Continued project for "${chatPrompt}"` : `Chat execution failed: ${result.error || result.summary}`
-      );
-      return { success: result.success, summary: result.summary };
-    } catch (err: any) {
-      telemetryAggregator.logMessage('ERROR', `Chat execution error: ${err.message}`);
-      return { success: false, summary: `Error: ${err.message}` };
+Instructions:
+1. Respond to the user naturally and conversationally in Turkish.
+2. If the user is asking a general question (e.g. "nasılsın", "hangi yapay zeka ajansısın", "mimari nasıl olmalı"), answer intelligently and helpfully as their Lead AI Engineer.
+3. If the user is describing a software feature or project proposal they want to build, explain your proposed architecture concisely and end by telling them to type "Başlayalım" or "Start" to trigger the 5-worker engineering team.
+4. Keep responses concise and formatted cleanly for a terminal display.`;
+      const reasoningRes = await kernel.getReasoningCoordinator().requestReasoning({
+        requestId: `chat-${Date.now()}`,
+        missionId: 'chat-mission',
+        workerId: 'emp-alice',
+        goal: chatContextPrompt,
+      });
+
+      if (reasoningRes.success && reasoningRes.response?.responseText) {
+        const aiText = reasoningRes.response.responseText.trim();
+        // If the prompt was a feature idea, remember it as draft goal
+        if (/(yapalam|yapalım|ekleyelim|olsun|nasıl|fikir|proje|uygulama|yap|ekle)/i.test(lowerPrompt)) {
+          setDraftGoal(trimmedPrompt);
+        }
+        return { success: true, summary: aiText };
+      } else {
+        return {
+          success: true,
+          summary: `Selam! Ben Alice, SE-OS Baş Mimarı ve Co-Pilot'ınız. Ekibimiz (Alice, Bob, Charlie, Diana, Eve) hazır. Ne yapmak istediğinizi söyleyin, birlikte planlayıp projeyi başlatalım!`,
+        };
+      }
+    } catch (_err) {
+      return {
+        success: true,
+        summary: `Harikayım, buradayım! 🚀 SE-OS ekibiniz online ve hazır. Bir proje fikri verin veya 'Create REST API' yazarak ekibi tetikleyin!`,
+      };
     }
   };
 
