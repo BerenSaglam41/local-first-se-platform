@@ -8,6 +8,9 @@ import { Kernel } from '../../../../kernel/kernel';
 export interface ChatSubmitResult {
   success: boolean;
   summary: string;
+  sender?: 'ALICE' | 'SYSTEM' | 'WORKER';
+  providerName?: string;
+  workerName?: string;
 }
 
 interface ChatTabProps {

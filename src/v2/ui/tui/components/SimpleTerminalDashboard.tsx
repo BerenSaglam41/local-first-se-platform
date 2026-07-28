@@ -17,8 +17,8 @@ interface SimpleTerminalDashboardProps {
 export const SimpleTerminalDashboard: React.FC<SimpleTerminalDashboardProps> = ({ snapshot, onSubmitGoal, onExit }) => {
   const { exit } = useApp();
   const [goal, setGoal] = useState('');
-  const [ceoLines, setCeoLines] = useState<string[]>([
-    'SE-OS ready. CEO terminal online. Type a goal or / for OMP menu.',
+  const [messages, setMessages] = useState<Array<{ id: string; sender: 'CEO' | 'ALICE' | 'SYSTEM'; providerName?: string; text: string; timestamp: string }>>([
+    { id: 'm1', sender: 'SYSTEM', text: 'SE-OS ready. CEO terminal online. Type a goal or / for OMP menu.', timestamp: new Date().toLocaleTimeString() },
   ]);
   const [running, setRunning] = useState(false);
   const [menuMode, setMenuMode] = useState<'NONE' | 'SLASH' | 'AUTH' | 'WORKER_NAME' | 'WORKER_PROVIDER'>('NONE');
@@ -76,24 +76,47 @@ export const SimpleTerminalDashboard: React.FC<SimpleTerminalDashboardProps> = (
     { label: 'codex        Codex CLI (codex)', value: 'codex' },
     { label: 'gemini       Gemini CLI (gemini)', value: 'gemini' },
   ], []);
+
   const submit = async (value: string) => {
     const command = value.trim();
     if (!command || running) return;
     setGoal('');
 
+    const time = new Date().toLocaleTimeString();
+    const userMsg = { id: `m-${Date.now()}`, sender: 'CEO' as const, text: command, timestamp: time };
+    setMessages((prev) => [...prev.slice(-7), userMsg]);
+
     if (command.toLowerCase() === '/hide' || command.toLowerCase() === '/output') {
       setShowWorkforceOutput((prev) => !prev);
-      setCeoLines((prev) => [...prev.slice(-5), `CEO > ${command}`, `✔ Workforce output paneli ${!showWorkforceOutput ? 'gösteriliyor' : 'gizlendi'}.`]);
+      const sysMsg = {
+        id: `sys-${Date.now()}`,
+        sender: 'SYSTEM' as const,
+        text: `✔ Workforce output paneli ${!showWorkforceOutput ? 'gösteriliyor' : 'gizlendi'}.`,
+        timestamp: new Date().toLocaleTimeString(),
+      };
+      setMessages((prev) => [...prev.slice(-7), sysMsg]);
       return;
     }
 
     setRunning(true);
-    setCeoLines((prev) => [...prev.slice(-5), `CEO > ${command}`]);
     try {
       const result = await onSubmitGoal(command);
-      setCeoLines((prev) => [...prev.slice(-5), result.summary]);
+      const respMsg = {
+        id: `resp-${Date.now()}`,
+        sender: (result.sender === 'ALICE' ? 'ALICE' : 'SYSTEM') as 'ALICE' | 'SYSTEM',
+        providerName: result.providerName || activeProviderName,
+        text: result.summary,
+        timestamp: new Date().toLocaleTimeString(),
+      };
+      setMessages((prev) => [...prev.slice(-7), respMsg]);
     } catch (error: any) {
-      setCeoLines((prev) => [...prev.slice(-5), `ERROR: ${error?.message || 'Execution failed'}`]);
+      const errMsg = {
+        id: `err-${Date.now()}`,
+        sender: 'SYSTEM' as const,
+        text: `ERROR: ${error?.message || 'Execution failed'}`,
+        timestamp: new Date().toLocaleTimeString(),
+      };
+      setMessages((prev) => [...prev.slice(-7), errMsg]);
     } finally {
       setRunning(false);
     }
@@ -110,8 +133,15 @@ export const SimpleTerminalDashboard: React.FC<SimpleTerminalDashboardProps> = (
       setMenuMode('NONE');
       setGoal('');
       setShowWorkforceOutput((prev) => !prev);
-      setCeoLines((prev) => [...prev.slice(-5), `✔ Workforce output paneli ${!showWorkforceOutput ? 'gösteriliyor' : 'gizlendi'}.`]);
-    } else if (item.value === 'TERMINALS') {
+      setMessages((prev) => [
+        ...prev.slice(-7),
+        {
+          id: `sys-${Date.now()}`,
+          sender: 'SYSTEM',
+          text: `✔ Workforce output paneli ${!showWorkforceOutput ? 'gösteriliyor' : 'gizlendi'}.`,
+          timestamp: new Date().toLocaleTimeString(),
+        },
+      ]);
       setMenuMode('NONE');
       setGoal('');
       submit('/terminals');
@@ -122,7 +152,15 @@ export const SimpleTerminalDashboard: React.FC<SimpleTerminalDashboardProps> = (
     } else if (item.value === 'LOGOUT') {
       setMenuMode('NONE');
       setGoal('');
-      setCeoLines((prev) => [...prev.slice(-5), '✔ Logged out from OAuth providers.']);
+      setMessages((prev) => [
+        ...prev.slice(-7),
+        {
+          id: `sys-${Date.now()}`,
+          sender: 'SYSTEM',
+          text: '✔ Logged out from OAuth providers.',
+          timestamp: new Date().toLocaleTimeString(),
+        },
+      ]);
     }
   };
 
@@ -190,8 +228,31 @@ export const SimpleTerminalDashboard: React.FC<SimpleTerminalDashboardProps> = (
       <Box borderStyle="double" borderColor="cyan" flexDirection="column" paddingX={1} marginTop={1}>
         <Text bold color="cyan">CEO TERMINAL  /  SE-OS REAL WORKFORCE</Text>
         <Text color="gray">Type / for OMP menu  |  UP/DOWN Arrows to select  |  /hide to toggle output  |  Ctrl+C: exit</Text>
-        {ceoLines.slice(-6).map((line, index) => <Text key={`${line}-${index}`} color="yellow">{line}</Text>)}
-
+        {messages.slice(-6).map((m) => (
+          <Box key={m.id} marginY={0} flexDirection="column">
+            {m.sender === 'CEO' && (
+              <Box>
+                <Text bold color="green">CEO &gt; </Text>
+                <Text color="yellow">{m.text}</Text>
+              </Box>
+            )}
+            {m.sender === 'ALICE' && (
+              <Box flexDirection="column" borderStyle="single" borderColor="cyan" paddingX={1} marginY={0}>
+                <Box justifyContent="space-between">
+                  <Text bold color="cyan">[Alice · {m.providerName || 'Antigravity AI Engine'}]</Text>
+                  <Text color="gray">{m.timestamp}</Text>
+                </Box>
+                <Text color="white">{m.text}</Text>
+              </Box>
+            )}
+            {m.sender === 'SYSTEM' && (
+              <Box>
+                <Text bold color="magenta">[SYSTEM] </Text>
+                <Text color="white">{m.text}</Text>
+              </Box>
+            )}
+          </Box>
+        ))}
         {/* OMP Style Interactive Dropdown Menu */}
         {(goal.startsWith('/') || menuMode === 'AUTH' || menuMode === 'WORKER_NAME' || menuMode === 'WORKER_PROVIDER') && (
           <Box marginTop={1} flexDirection="column" borderStyle="single" borderColor="cyan" paddingX={1}>

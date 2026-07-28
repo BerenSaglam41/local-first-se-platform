@@ -6,6 +6,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 
+## [v2.0.0-m30.18] - 2026-07-28
+
+### Fixed & Enhanced (OMP Message Cards & Explicit Sender Attribution)
+- **OMP Message Cards with Sender Badges**: Refactored `SimpleTerminalDashboard.tsx` and `tui_app.tsx` so all terminal messages render as clean, distinct OMP message cards with explicit sender badges:
+  - User Prompts (`CEO > ` in bold green/yellow)
+  - AI Responses (`[Alice · Antigravity AI Engine]` in a cyan-bordered box with timestamp)
+  - System Events (`[SYSTEM] ` in bold magenta with white text)
+- **Metadata Propagation**: `handleChatGoal` returns structured `ChatSubmitResult` containing `sender`, `providerName`, and `workerName` metadata for clear attribution.
+
 ## [v2.0.0-m30.17] - 2026-07-28
 
 ### Fixed (TextInput Focus Coexistence & Uninterrupted Slash Typing)

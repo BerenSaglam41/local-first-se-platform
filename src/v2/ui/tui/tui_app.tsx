@@ -14,7 +14,7 @@ import { DashboardTab } from './components/tabs/DashboardTab.js';
 import { WorkersTab } from './components/tabs/WorkersTab.js';
 import { WorkspaceTab } from './components/tabs/WorkspaceTab.js';
 import { TerminalsTab } from './components/tabs/TerminalsTab.js';
-import { ChatMessage, ChatTab } from './components/tabs/ChatTab.js';
+import { ChatMessage, ChatTab, ChatSubmitResult } from './components/tabs/ChatTab.js';
 import { VerificationTab } from './components/tabs/VerificationTab.js';
 import { LogsTab } from './components/tabs/LogsTab.js';
 import { SimpleTerminalDashboard } from './components/SimpleTerminalDashboard.js';
@@ -113,10 +113,10 @@ export const TuiApp: React.FC<TuiAppProps> = ({ telemetryAggregator, kernel, onE
     setCurrentScreen(screen);
   };
 
-  const handleChatGoal = async (chatPrompt: string): Promise<{ success: boolean; summary: string }> => {
+  const handleChatGoal = async (chatPrompt: string): Promise<ChatSubmitResult> => {
     telemetryAggregator.logMessage('INFO', `Chat request received: "${chatPrompt}"`);
     if (!kernel) {
-      return { success: false, summary: 'Kernel not available.' };
+      return { success: false, summary: 'Kernel not available.', sender: 'SYSTEM' };
     }
 
     // The simplified CEO terminal has no separate Workers tab. Keep provider changes as a
@@ -137,10 +137,10 @@ export const TuiApp: React.FC<TuiAppProps> = ({ telemetryAggregator, kernel, onE
       };
       const providerId = providerAliases[providerToken] || providerToken;
       const provider = kernel.getProviderRegistry().listProviders().find((candidate) => candidate.id === providerId);
-      if (!worker) return { success: false, summary: `Worker bulunamadı: ${workerCommand[1]}. Kullanım: /worker Alice antigravity` };
-      if (!provider) return { success: false, summary: `Provider bulunamadı: ${workerCommand[2]}. Kullanılabilir: Claude, Codex, Antigravity, Gemini` };
+      if (!worker) return { success: false, summary: `Worker bulunamadı: ${workerCommand[1]}. Kullanım: /worker Alice antigravity`, sender: 'SYSTEM' };
+      if (!provider) return { success: false, summary: `Provider bulunamadı: ${workerCommand[2]}. Kullanılabilir: Claude, Codex, Antigravity, Gemini`, sender: 'SYSTEM' };
       worker.assignedProviderId = provider.id;
-      return { success: true, summary: `✔ ${worker.name} artık ${provider.name} kullanacak. Bir sonraki görevde geçerli.` };
+      return { success: true, summary: `✔ ${worker.name} artık ${provider.name} kullanacak. Bir sonraki görevde geçerli.`, sender: 'SYSTEM' };
     }
     const trimmedPrompt = chatPrompt.trim();
     const lowerPrompt = trimmedPrompt.toLowerCase();
@@ -164,6 +164,7 @@ export const TuiApp: React.FC<TuiAppProps> = ({ telemetryAggregator, kernel, onE
             `🔐 SE-OS HESAP VE SAĞLAYICI BAĞLANTI DURUMU:\n` +
             `${providerBadges}\n\n` +
             `Detaylı bilgi ve tarayıcıda giriş yapmak için '/auth claude', '/auth antigravity' veya menüden seçebilirsiniz.`,
+          sender: 'SYSTEM',
         };
       }
 
@@ -194,13 +195,14 @@ export const TuiApp: React.FC<TuiAppProps> = ({ telemetryAggregator, kernel, onE
 
       const guide = guides[key] || `Bilinmeyen sağlayıcı: ${providerArg}. Kullanılabilir: claude, codex, antigravity, gemini`;
       const redirectMsg = url ? `🌐 Tarayıcınız açılıyor (${url})... Lütfen açılan web sayfasında hesabınızla giriş yapın ve API anahtarınızı doğrulayın.\n\n` : '';
-      return { success: true, summary: `${redirectMsg}${guide}` };
+      return { success: true, summary: `${redirectMsg}${guide}`, sender: 'SYSTEM' };
     }
 
     if (/^\/(help|yardim)/i.test(lowerPrompt)) {
       return {
         success: true,
         summary: `SE-OS ile şunları yapabilirsiniz:\n• Gerçek AI ile sohbet edin (Örn: 'Sen hangi ajansın?', 'React mı Vue mu seçelim?')\n• Proje başlatın (Örn: 'Create REST API' veya sohbet edip 'Başlayalım' yazın)\n• Ekip üyesi sağlayıcısını değiştirin ('/worker Alice antigravity')\n• Ekip durumunu görün ('/status')\n• Fiziksel 5 pencere açın ('/terminals')`,
+        sender: 'SYSTEM',
       };
     }
 
@@ -210,6 +212,7 @@ export const TuiApp: React.FC<TuiAppProps> = ({ telemetryAggregator, kernel, onE
       return {
         success: true,
         summary: `📊 SE-OS Ekip Durumu:\n• ${statusList}`,
+        sender: 'SYSTEM',
       };
     }
 
@@ -222,11 +225,13 @@ export const TuiApp: React.FC<TuiAppProps> = ({ telemetryAggregator, kernel, onE
           return {
             success: true,
             summary: `✔ Masaüstünüzde ${result.count} adet fiziksel canlı OS terminal penceresi açıldı! (Alice, Bob, Charlie, Diana, Eve pencerelerinden canlı süreci izleyebilirsiniz)`,
+            sender: 'SYSTEM',
           };
         } else {
           return {
             success: false,
             summary: `✖ Fiziksel terminal açılırken hata oluştu: ${result.error || 'Bilinmeyen hata'}`,
+            sender: 'SYSTEM',
           };
         }
       }
@@ -237,9 +242,9 @@ export const TuiApp: React.FC<TuiAppProps> = ({ telemetryAggregator, kernel, onE
       return {
         success: true,
         summary: `"${trimmedPrompt}" bilinmeyen bir slash komutudur. Kullanabileceğiniz komutlar:\n• /auth (veya /login) - Hesap bağlama & doğrulama\n• /worker - Ajan AI motoru atama\n• /terminals - 5 adet fiziksel OS penceresi aç\n• /status - Çalışan durumu göster\n• /help - Kullanım kılavuzu`,
+        sender: 'SYSTEM',
       };
     }
-
     // Explicit Project Execution Triggers
     const isExplicitCreate = /^(create|build)\s+/i.test(trimmedPrompt);
     const isStartTrigger = /^(ba[şs]layal[ıi]m|projeyi\s+ba[şs]lat|ba[şs]lat|start|\/start|let's\s+go|go)$/i.test(lowerPrompt);
@@ -273,19 +278,20 @@ export const TuiApp: React.FC<TuiAppProps> = ({ telemetryAggregator, kernel, onE
           result.success ? 'SUCCESS' : 'ERROR',
           result.success ? `Executed project for "${effectiveGoal}"` : `Chat execution failed: ${result.error || result.summary}`
         );
-        return { success: result.success, summary: result.summary };
+        return { success: result.success, summary: result.summary, sender: 'SYSTEM' };
       } catch (err: any) {
         telemetryAggregator.logMessage('ERROR', `Chat execution error: ${err.message}`);
-        return { success: false, summary: `Error: ${err.message}` };
+        return { success: false, summary: `Error: ${err.message}`, sender: 'SYSTEM' };
       }
     }
 
     // Conversational Chat — Invoke the real assigned AI Provider (Mimar Alice / Lead Co-Pilot)
     try {
-      const chatContextPrompt = `You are Alice, Lead Architect and Autonomous Co-Pilot of SE-OS (Local-First AI Software Engineering Operating System).
-You lead a 5-worker engineering team (Alice: Architect, Bob: Backend, Charlie: Security, Diana: QA, Eve: DevOps).
-The user (CEO) is speaking to you in chat: "${trimmedPrompt}"
+      const aliceWorker = kernel.getWorkerStore().get('emp-alice');
+      const aliceProvider = kernel.getProviderRegistry().listProviders().find((p) => p.id === aliceWorker?.assignedProviderId);
+      const aliceProviderName = aliceProvider?.name || aliceWorker?.assignedProviderId || 'Antigravity AI Engine';
 
+      const chatContextPrompt = `You are Alice, Lead Architect and Autonomous Co-Pilot of SE-OS (Local-First AI Software Engineering Operating System).
 Instructions:
 1. Respond to the user naturally and conversationally in Turkish.
 2. If the user asks a general question (e.g. "nasılsın", "hangi yapay zeka ajansısın", "neler yapabilirsin"), answer intelligently and helpfully as their Lead AI Engineer.
@@ -328,20 +334,29 @@ Instructions:
           return {
             success: true,
             summary: `${cleanText}\n\n🚀 Mimar Alice projeyi başlatma kararı aldı! (5 terminaldeki ekip '${finalizedGoal}' üzerinde çalışıyor)`,
+            sender: 'ALICE',
+            providerName: aliceProviderName,
+            workerName: 'Alice',
           };
         }
 
-        return { success: true, summary: rawText };
+        return { success: true, summary: rawText, sender: 'ALICE', providerName: aliceProviderName, workerName: 'Alice' };
       } else {
         return {
           success: true,
           summary: `Selam! Ben Alice, SE-OS Baş Mimarı ve Co-Pilot'ınız. Ekibimiz (Alice, Bob, Charlie, Diana, Eve) hazır. Ne yapmak istediğinizi söyleyin, mimariyi netleştirip kararı birlikte verelim!`,
+          sender: 'ALICE',
+          providerName: aliceProviderName,
+          workerName: 'Alice',
         };
       }
     } catch (_err) {
       return {
         success: true,
         summary: `Harikayım, buradayım! 🚀 SE-OS ekibiniz online ve hazır. Bana proje fikrinizi anlatın, hazır olduğumuzda ekibimi hemen harekete geçireyim!`,
+        sender: 'ALICE',
+        providerName: 'Antigravity AI Engine',
+        workerName: 'Alice',
       };
     }
   };
