@@ -229,7 +229,7 @@ export const SimpleTerminalDashboard: React.FC<SimpleTerminalDashboardProps> = (
         <Box marginTop={1} borderStyle="round" borderColor="yellow" paddingX={1}>
           <Text bold color="green">CEO &gt; </Text>
           <TextInput
-            focus={menuMode === 'NONE' && !goal.startsWith('/')}
+            focus={true}
             value={goal}
             onChange={(val) => {
               setGoal(val);

@@ -6,6 +6,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 
+## [v2.0.0-m30.17] - 2026-07-28
+
+### Fixed (TextInput Focus Coexistence & Uninterrupted Slash Typing)
+- **Uninterrupted Slash Input**: Fixed `TextInput` focus handling in `SimpleTerminalDashboard.tsx` and `ChatTab.tsx` by keeping `focus={true}` active so users can type letters after `/` (e.g. `/a`, `/au`, `/w`) without getting focus locked.
+- **Interactive Autocomplete Coexistence**: `SelectInput` autocomplete popover dropdown renders smoothly above `TextInput` and responds to `↑` / `↓` arrow keys and `Enter` selection.
+
+
 ## [v2.0.0-m30.16] - 2026-07-28
 
 ### Fixed & Enhanced (Full Oh My Pi Terminal Parity & Clean Task Spinner Formatting)

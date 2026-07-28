@@ -239,7 +239,7 @@ export const ChatTab: React.FC<ChatTabProps> = ({ snapshot, onSubmitChatGoal, me
       <Box marginTop={1} borderStyle="single" borderColor="yellow" paddingX={1}>
         <Text bold color="yellow">YOU  &gt; </Text>
         <TextInput
-          focus={menuMode === 'NONE' && !inputVal.startsWith('/')}
+          focus={true}
           value={inputVal}
           onChange={setInputVal}
           onSubmit={handleSend}

@@ -47,11 +47,12 @@ export class PhysicalTerminalLauncher {
       const logPath = path.resolve(terminalLog.getLogPath(w.id));
       const safeTitle = `${w.name} (${w.role})`.replace(/"/g, '');
       const safePath = logPath.replace(/"/g, '\\"');
+      const providerName = w.assignedProviderId || 'unassigned';
       const paneWidth = 285;
       const left = idx * paneWidth;
       const right = (idx + 1) * paneWidth;
       return `
-        do script "clear; echo \\"=== [SE-OS] ${safeTitle} ===\\"; tail -f -n +1 \\"${safePath}\\""
+        do script "clear && echo \\"\\033[1;33m╔════════════════════════════════════════════════════════════════╗\\033[0m\\" && echo \\"\\033[1;36m ║ SE-OS WORKFORCE TERMINAL: ${safeTitle} \\033[0m\\" && echo \\"\\033[1;35m ║ Provider: ${providerName} \\033[0m\\" && echo \\"\\033[1;33m╚════════════════════════════════════════════════════════════════╝\\033[0m\\n\\" && tail -f -n +1 \\"${safePath}\\""
         try
           set bounds of window 1 to {${left}, 330, ${right}, 750}
         end try

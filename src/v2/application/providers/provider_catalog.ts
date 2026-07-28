@@ -42,20 +42,4 @@ export const PROVIDER_CATALOG: CliRuntimePluginConfig[] = [
       return [...flags, prompt];
     },
   },
-  {
-    id: 'plugin-gemini-cli',
-    name: 'Gemini CLI',
-    command: 'gemini',
-    envVarName: 'GEMINI_PATH',
-    authStatusArgs: ['auth', 'status'],
-    authProfilePaths: ['~/.config/gemini/credentials.json', '~/.gemini/settings.json'],
-    buildArgs: (prompt) => {
-      // SE-OS runs gemini headlessly inside worktrees. Without appropriate flags, gemini prompts
-      // for trusted directory / write approval, receives no interactive input, and fails.
-      const flags = process.env.GEMINI_FLAGS
-        ? process.env.GEMINI_FLAGS.trim().split(/\s+/)
-        : ['--approval-level', 'y', '-p'];
-      return [...flags, prompt];
-    },
-  },
 ];
