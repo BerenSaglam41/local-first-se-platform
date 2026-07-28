@@ -362,6 +362,7 @@ export class WorkerExecutionEngine extends EventEmitter {
       : '';
     return [
       getWorkerSpecialtyProfile(worker),
+      getCavemanModeInstruction(worker),
       getImpeccableFrontendSkill(worker, goal),
       goal,
       handoff,
@@ -440,4 +441,8 @@ export class WorkerExecutionEngine extends EventEmitter {
       this.eventStore.append(evt).catch(() => {});
     }
   }
+}
+function getCavemanModeInstruction(worker?: import('../../domain/employees/worker').Worker): string {
+  if (!worker || !worker.skills || !worker.skills.includes('caveman')) return '';
+  return '[CAVEMAN MODE ACTIVE] Speak with ultra-compressed, terse, high-density technical prose. Omit all non-essential filler or marketing prose to save tokens while keeping 100% technical accuracy and complete code generation.';
 }

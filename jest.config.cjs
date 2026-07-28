@@ -11,6 +11,7 @@ module.exports = {
   testEnvironment: 'node',
   testMatch: ['**/tests/**/*.test.ts'],
   testPathIgnorePatterns: ['/node_modules/', '<rootDir>/tests/vfs_slicer\\.test\\.ts$'],
+  modulePathIgnorePatterns: ['<rootDir>/.se_workspaces/'],
   verbose: true,
   forceExit: true,
   clearMocks: true,

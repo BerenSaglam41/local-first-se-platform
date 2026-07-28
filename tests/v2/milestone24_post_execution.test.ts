@@ -47,7 +47,7 @@ describe('SE-OS v2.0 Milestone 24 — Post-Execution Experience & Workspace Expl
 
     expect(result.success).toBe(true);
 
-    const reportPath = path.join(wsPath, 'REPORT.md');
+    const reportPath = path.join(result.state.workspacePath!, 'REPORT.md');
     expect(fs.existsSync(reportPath)).toBe(true);
 
     const reportContent = fs.readFileSync(reportPath, 'utf8');

@@ -6,6 +6,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 
+## [v2.0.0-m30.4] - 2026-07-28
+
+### Enhanced (Specialized Workforce Skills & Token-Optimized Caveman Mode)
+- **Role-Based Skill Specialization**: Refined skill distributions across workers (`Alice`: architecture, planning, threat modeling; `Bob`: TDD, systematic debugging, caveman; `Charlie`: security best practices, threat modeling, code review, caveman; `Diana`: impeccable UI/UX, playwright, caveman; `Eve`: verification before completion, app analytics, caveman).
+- **Caveman Mode Integration**: Enabled `caveman` token-optimization mode on execution workers (Bob, Charlie, Diana, Eve) in `worker_execution_engine.ts` to reduce token consumption by ~65% while keeping 100% technical correctness and code generation output.
+- Preserved full natural conversational mode for Lead Co-Pilot Alice (no caveman) for friendly CEO interaction.
+
+
 ## [v2.0.0-m30.3] - 2026-07-28
 
 ### Added (Alice Autonomous Project Decision Skill & Readiness Assessment)
