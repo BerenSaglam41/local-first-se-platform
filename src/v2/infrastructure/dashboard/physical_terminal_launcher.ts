@@ -40,69 +40,69 @@ export class PhysicalTerminalLauncher {
   }
 
   private static launchMacOSTerminals(workers: Worker[], terminalLog: WorkerTerminalLog): Promise<{ success: boolean; count: number; error?: string }> {
-    return new Promise((resolve) => {
-      const scripts = workers.map((w) => {
-        const logPath = path.resolve(terminalLog.getLogPath(w.id));
-        const title = `[SE-OS] ${w.name} (${w.role})`;
-        return `
-          do script "echo '\\033]0;${title}\\07' && clear && echo '\\033[1;36m=== ${title} ===\\033[0m' && tail -f -n +1 '${logPath}'"
-        `;
-      });
-
-      const appleScript = `
-        tell application "Terminal"
-          activate
-          ${scripts.join('\n')}
-        end tell
-      `;
-
-      const child = spawn('osascript', ['-e', appleScript], { stdio: 'pipe' });
-
-      child.on('close', (code) => {
-        if (code === 0) {
-          resolve({ success: true, count: workers.length });
-        } else {
-          resolve({ success: false, count: 0, error: `osascript exited with code ${code}` });
-        }
-      });
-
-      child.on('error', (err) => {
-        resolve({ success: false, count: 0, error: err.message });
-      });
+    const { promise, resolve } = Promise.withResolvers<{ success: boolean; count: number; error?: string }>();
+    const scripts = workers.map((w) => {
+      const logPath = path.resolve(terminalLog.getLogPath(w.id));
+      const safeTitle = `${w.name} (${w.role})`.replace(/"/g, '');
+      const safePath = logPath.replace(/"/g, '\\"');
+      return `do script "clear; echo \\"=== [SE-OS] ${safeTitle} ===\\"; tail -f -n +1 \\"${safePath}\\""`;
     });
+
+    const appleScript = `
+      tell application "Terminal"
+        activate
+        ${scripts.join('\n')}
+      end tell
+    `;
+
+    const child = spawn('osascript', ['-e', appleScript], { stdio: 'pipe' });
+
+    child.on('close', (code) => {
+      if (code === 0) {
+        resolve({ success: true, count: workers.length });
+      } else {
+        resolve({ success: false, count: 0, error: `osascript exited with code ${code}` });
+      }
+    });
+
+    child.on('error', (err) => {
+      resolve({ success: false, count: 0, error: err.message });
+    });
+
+    return promise;
   }
 
   private static launchWindowsTerminals(workers: Worker[], terminalLog: WorkerTerminalLog): Promise<{ success: boolean; count: number; error?: string }> {
-    return new Promise((resolve) => {
-      let launched = 0;
-      for (const w of workers) {
-        const logPath = path.resolve(terminalLog.getLogPath(w.id));
-        const title = `SE-OS - ${w.name} (${w.role})`;
-        try {
-          spawn('cmd.exe', ['/c', 'start', title, 'powershell', '-Command', `Get-Content -Path "${logPath}" -Wait -Tail 20`], { detached: true, stdio: 'ignore' });
-          launched++;
-        } catch {
-          // Continue with next
-        }
+    const { promise, resolve } = Promise.withResolvers<{ success: boolean; count: number; error?: string }>();
+    let launched = 0;
+    for (const w of workers) {
+      const logPath = path.resolve(terminalLog.getLogPath(w.id));
+      const title = `SE-OS - ${w.name} (${w.role})`;
+      try {
+        spawn('cmd.exe', ['/c', 'start', title, 'powershell', '-Command', `Get-Content -Path "${logPath}" -Wait -Tail 20`], { detached: true, stdio: 'ignore' });
+        launched++;
+      } catch {
+        // Continue with next
       }
-      resolve({ success: launched > 0, count: launched });
-    });
+    }
+    resolve({ success: launched > 0, count: launched });
+    return promise;
   }
 
   private static launchLinuxTerminals(workers: Worker[], terminalLog: WorkerTerminalLog): Promise<{ success: boolean; count: number; error?: string }> {
-    return new Promise((resolve) => {
-      let launched = 0;
-      for (const w of workers) {
-        const logPath = path.resolve(terminalLog.getLogPath(w.id));
-        const title = `SE-OS - ${w.name} (${w.role})`;
-        try {
-          spawn('xterm', ['-T', title, '-e', 'tail', '-f', '-n', '+1', logPath], { detached: true, stdio: 'ignore' });
-          launched++;
-        } catch {
-          // Fallback to gnome-terminal if available
-        }
+    const { promise, resolve } = Promise.withResolvers<{ success: boolean; count: number; error?: string }>();
+    let launched = 0;
+    for (const w of workers) {
+      const logPath = path.resolve(terminalLog.getLogPath(w.id));
+      const title = `SE-OS - ${w.name} (${w.role})`;
+      try {
+        spawn('xterm', ['-T', title, '-e', 'tail', '-f', '-n', '+1', logPath], { detached: true, stdio: 'ignore' });
+        launched++;
+      } catch {
+        // Fallback to gnome-terminal if available
       }
-      resolve({ success: launched > 0, count: launched });
-    });
+    }
+    resolve({ success: launched > 0, count: launched });
+    return promise;
   }
 }

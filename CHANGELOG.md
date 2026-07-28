@@ -6,6 +6,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 
+## [v2.0.0-m30.6] - 2026-07-28
+
+### Added (Alice Autonomous Readiness Assessment & Launch Decision Capability)
+- **Autonomous Project Launch Signal**: Added `[DECISION:LAUNCH_PROJECT: <goal>]` signal support in `tui_app.tsx`.
+- Alice (Lead Architect Co-Pilot) evaluates conversation clarity, proposes technical architecture, and autonomously decides when requirements are clear and ready (`Ready to Build`).
+- SE-OS automatically intercepts Alice's `[DECISION:LAUNCH_PROJECT]` signal and launches the 5-worker engineering team across the terminal grid without requiring manual user keyword triggers.
+
+
 ## [v2.0.0-m30.5] - 2026-07-28
 
 ### Added (Native Physical OS Terminal Window Launcher & /terminals Command)
