@@ -6,6 +6,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 
+## [v2.0.0-m30.7] - 2026-07-28
+
+### Enhanced (Tiled Physical Terminal Window Layout & Clean Process Teardown)
+- **Tiled Screen Bounds Positioning**: Updated `PhysicalTerminalLauncher` to position the CEO main console at top (`{0, 30, screenWidth, 320}`) and tile 5 worker terminal windows horizontally across the bottom row (`{i * width, 330, (i + 1) * width, 750}`).
+- **Clean Window Teardown**: Wired `PhysicalTerminalLauncher.closeAll()` into `SeOsCli.shutdown()` and `ProcessGuardian` to automatically close all spawned SE-OS Terminal.app windows when exiting or pressing `Ctrl+C`.
+- Escaped double quotes inside AppleScript strings (`\"`) to fix `osascript exited with code 1` errors.
+
+
 ## [v2.0.0-m30.6] - 2026-07-28
 
 ### Added (Alice Autonomous Readiness Assessment & Launch Decision Capability)

@@ -41,17 +41,31 @@ export class PhysicalTerminalLauncher {
 
   private static launchMacOSTerminals(workers: Worker[], terminalLog: WorkerTerminalLog): Promise<{ success: boolean; count: number; error?: string }> {
     const { promise, resolve } = Promise.withResolvers<{ success: boolean; count: number; error?: string }>();
-    const scripts = workers.map((w) => {
+    const totalWorkers = workers.length;
+
+    const windowScriptBlocks = workers.map((w, idx) => {
       const logPath = path.resolve(terminalLog.getLogPath(w.id));
       const safeTitle = `${w.name} (${w.role})`.replace(/"/g, '');
       const safePath = logPath.replace(/"/g, '\\"');
-      return `do script "clear; echo \\"=== [SE-OS] ${safeTitle} ===\\"; tail -f -n +1 \\"${safePath}\\""`;
+      return `
+        do script "clear; echo \\"=== [SE-OS] ${safeTitle} ===\\"; tail -f -n +1 \\"${safePath}\\""
+        set winRef to window 1
+        set name of winRef to "[SE-OS] ${safeTitle}"
+        set itemWidth to (item 3 of screenBounds) / ${totalWorkers}
+        set itemLeft to ${idx} * itemWidth
+        set itemRight to (${idx} + 1) * itemWidth
+        set bounds of winRef to {itemLeft, 330, itemRight, 750}
+      `;
     });
 
     const appleScript = `
+      tell application "Finder" to set screenBounds to bounds of window of desktop
       tell application "Terminal"
         activate
-        ${scripts.join('\n')}
+        ${windowScriptBlocks.join('\n')}
+        if (count of windows) > ${totalWorkers} then
+          set bounds of window (${totalWorkers} + 1) to {0, 30, item 3 of screenBounds, 320}
+        end if
       end tell
     `;
 
@@ -70,6 +84,24 @@ export class PhysicalTerminalLauncher {
     });
 
     return promise;
+  }
+
+  static async closeAll(): Promise<boolean> {
+    if (process.platform === 'darwin') {
+      const { promise, resolve } = Promise.withResolvers<boolean>();
+      const appleScript = `
+        tell application "Terminal"
+          repeat with w in (every window whose name contains "SE-OS")
+            close w
+          end repeat
+        end tell
+      `;
+      const child = spawn('osascript', ['-e', appleScript], { stdio: 'pipe' });
+      child.on('close', (code) => resolve(code === 0));
+      child.on('error', () => resolve(false));
+      return promise;
+    }
+    return true;
   }
 
   private static launchWindowsTerminals(workers: Worker[], terminalLog: WorkerTerminalLog): Promise<{ success: boolean; count: number; error?: string }> {

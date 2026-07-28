@@ -7,6 +7,7 @@ import {
 } from '../application/providers/default_provider_bootstrap.js';
 import { WorkspaceRetentionService, WorkspaceRetentionCandidate } from '../application/workspace/workspace_retention_service.js';
 import React from 'react';
+import { PhysicalTerminalLauncher } from '../infrastructure/dashboard/physical_terminal_launcher.js';
 
 export type SeOsCliProviderOverrides = DefaultProviderOverrides;
 
@@ -820,9 +821,8 @@ export class SeOsCli {
 
   async shutdown(): Promise<void> {
     console.log(`[SE-OS Kernel] Initiating workforce shutdown...`);
+    await PhysicalTerminalLauncher.closeAll().catch(() => {});
     await this.kernel.shutdown();
-
-
     console.log(`✔ Company workforce shutdown complete.`);
   }
 }
