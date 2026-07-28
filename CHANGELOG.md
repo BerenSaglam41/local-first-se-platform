@@ -6,6 +6,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 
+## [v2.0.0-m30.12] - 2026-07-28
+
+### Fixed & Refined (Clean Prompt Stream Output & Elimination of Spurious Dispatched Line)
+- **Clean Stream Output**: Completely eliminated the spurious `"Dispatched to real workers..."` text line from chat and local slash command executions in `SimpleTerminalDashboard.tsx`.
+- **Unrecognized Slash Command Handling**: Updated `handleChatGoal` in `tui_app.tsx` so unrecognized slash commands (like `/authm`) show helpful local suggestions without dispatching an LLM reasoning call or triggering project execution.
+- **Interactive Login Redirect & OMP Parity**: Ensured `/login` / `/auth` selection directly launches the default web browser to the official OAuth/API key setup page with live verification indicators.
+
+
 ## [v2.0.0-m30.11] - 2026-07-28
 
 ### Fixed & Enhanced (Zero-LLM Slash Command Execution & Live Login Verification Badges)

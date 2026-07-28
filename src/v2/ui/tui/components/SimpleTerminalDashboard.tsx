@@ -63,7 +63,6 @@ export const SimpleTerminalDashboard: React.FC<SimpleTerminalDashboardProps> = (
     { label: 'antigravity  Antigravity AI Engine (agy)', value: 'antigravity' },
     { label: 'claude       Claude Code CLI (claude)', value: 'claude' },
     { label: 'codex        Codex CLI (codex)', value: 'codex' },
-    { label: 'gemini       Gemini CLI (gemini)', value: 'gemini' },
   ];
 
   const submit = async (value: string) => {
@@ -73,12 +72,12 @@ export const SimpleTerminalDashboard: React.FC<SimpleTerminalDashboardProps> = (
 
     if (command.toLowerCase() === '/hide' || command.toLowerCase() === '/output') {
       setShowWorkforceOutput((prev) => !prev);
-      setCeoLines((prev) => [...prev.slice(-5), `✔ Workforce output paneli ${!showWorkforceOutput ? 'gösteriliyor' : 'gizlendi'}.`]);
+      setCeoLines((prev) => [...prev.slice(-5), `CEO > ${command}`, `✔ Workforce output paneli ${!showWorkforceOutput ? 'gösteriliyor' : 'gizlendi'}.`]);
       return;
     }
 
     setRunning(true);
-    setCeoLines((prev) => [...prev.slice(-5), `CEO > ${command}`, 'Dispatched to real workers...']);
+    setCeoLines((prev) => [...prev.slice(-5), `CEO > ${command}`]);
     try {
       const result = await onSubmitGoal(command);
       setCeoLines((prev) => [...prev.slice(-5), result.summary]);
