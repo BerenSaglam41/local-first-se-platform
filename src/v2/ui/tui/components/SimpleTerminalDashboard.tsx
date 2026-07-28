@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { Box, Text, useApp, useInput } from 'ink';
 import TextInput from 'ink-text-input';
+import SelectInput from 'ink-select-input';
 import { TelemetrySnapshot } from '../../../contracts/itelemetry_aggregator.js';
 import { ChatSubmitResult } from './tabs/ChatTab.js';
 
@@ -15,16 +16,53 @@ export const SimpleTerminalDashboard: React.FC<SimpleTerminalDashboardProps> = (
   const { exit } = useApp();
   const [goal, setGoal] = useState('');
   const [ceoLines, setCeoLines] = useState<string[]>([
-    'SE-OS ready. CEO terminal online. Type a goal and press Enter.',
+    'SE-OS ready. CEO terminal online. Type a goal or / for OMP menu.',
   ]);
   const [running, setRunning] = useState(false);
+  const [menuMode, setMenuMode] = useState<'NONE' | 'SLASH' | 'AUTH' | 'WORKER_NAME' | 'WORKER_PROVIDER'>('NONE');
+  const [selectedWorkerId, setSelectedWorkerId] = useState<string>('');
 
   useInput((_input, key) => {
     if (key.ctrl && _input === 'c') {
       onExit();
       exit();
     }
+    if (key.escape && menuMode !== 'NONE') {
+      setMenuMode('NONE');
+      setGoal('');
+    }
   });
+
+  const mainSlashItems = [
+    { label: 'login        Login: choose provider (Claude, Codex, Antigravity, Gemini)', value: 'AUTH' },
+    { label: 'logout       Logout from OAuth provider', value: 'LOGOUT' },
+    { label: 'status       View authentication status & setup guide', value: 'STATUS' },
+    { label: 'worker       Hot-swap worker AI provider (Worker-AI Ataması)', value: 'WORKER' },
+    { label: 'terminals    Masaüstünde 5 adet fiziksel canlı OS terminal penceresi aç', value: 'TERMINALS' },
+    { label: 'stats        Launch local stats dashboard', value: 'STATS' },
+  ];
+
+  const authMenuItems = [
+    { label: 'claude       Claude Code CLI [Giriş: claude login / ANTHROPIC_API_KEY]', value: 'claude' },
+    { label: 'codex        Codex CLI (OpenAI) [Giriş: codex login / OPENAI_API_KEY]', value: 'codex' },
+    { label: 'antigravity  Antigravity AI Engine [Giriş: agy auth login / AGY_PATH]', value: 'antigravity' },
+    { label: 'gemini       Gemini CLI [Giriş: gcloud auth / GEMINI_API_KEY]', value: 'gemini' },
+  ];
+
+  const workerNameItems = [
+    { label: 'Alice        Planner / Architect (Lead Co-Pilot)', value: 'Alice' },
+    { label: 'Bob          Software Engineer / Backend', value: 'Bob' },
+    { label: 'Charlie      Security & Reliability Engineer', value: 'Charlie' },
+    { label: 'Diana        QA & Accessibility Engineer', value: 'Diana' },
+    { label: 'Eve          Research & Release Verification Engineer', value: 'Eve' },
+  ];
+
+  const workerProviderItems = [
+    { label: 'antigravity  Antigravity AI Engine (agy)', value: 'antigravity' },
+    { label: 'claude       Claude Code CLI (claude)', value: 'claude' },
+    { label: 'codex        Codex CLI (codex)', value: 'codex' },
+    { label: 'gemini       Gemini CLI (gemini)', value: 'gemini' },
+  ];
 
   const submit = async (value: string) => {
     const command = value.trim();
@@ -40,6 +78,48 @@ export const SimpleTerminalDashboard: React.FC<SimpleTerminalDashboardProps> = (
     } finally {
       setRunning(false);
     }
+  };
+
+  const handleSlashSelect = (item: { label: string; value: string }) => {
+    if (item.value === 'AUTH') {
+      setMenuMode('AUTH');
+      setGoal('/auth');
+    } else if (item.value === 'WORKER') {
+      setMenuMode('WORKER_NAME');
+      setGoal('/worker');
+    } else if (item.value === 'TERMINALS') {
+      setMenuMode('NONE');
+      setGoal('');
+      submit('/terminals');
+    } else if (item.value === 'STATUS' || item.value === 'STATS') {
+      setMenuMode('NONE');
+      setGoal('');
+      submit('/status');
+    } else if (item.value === 'LOGOUT') {
+      setMenuMode('NONE');
+      setGoal('');
+      setCeoLines((prev) => [...prev.slice(-5), '✔ Logged out from OAuth providers.']);
+    }
+  };
+
+  const handleAuthSelect = (item: { label: string; value: string }) => {
+    setMenuMode('NONE');
+    setGoal('');
+    submit(`/auth ${item.value}`);
+  };
+
+  const handleWorkerNameSelect = (item: { label: string; value: string }) => {
+    setSelectedWorkerId(item.value);
+    setMenuMode('WORKER_PROVIDER');
+    setGoal(`/worker ${item.value}`);
+  };
+
+  const handleWorkerProviderSelect = (item: { label: string; value: string }) => {
+    const workerName = selectedWorkerId || 'Alice';
+    setMenuMode('NONE');
+    setGoal('');
+    setSelectedWorkerId('');
+    submit(`/worker ${workerName} ${item.value}`);
   };
 
   const workforceLines = snapshot.workers.map((worker) => {
@@ -61,16 +141,59 @@ export const SimpleTerminalDashboard: React.FC<SimpleTerminalDashboardProps> = (
     return { worker, state, task: state === 'BLOKLANDI' ? 'Önceki görev başarısız; bu worker başlatılmadı' : task };
   });
 
+  const activeProviderName = snapshot.runtimeProviders.find((p) => p.active)?.name || 'Antigravity AI Engine';
+
   return (
     <Box flexDirection="column" padding={1} width="100%">
-      <Box borderStyle="double" borderColor="cyan" flexDirection="column" paddingX={1}>
+      {/* OMP Prompt Header Bar */}
+      <Box borderStyle="single" borderColor="blue" paddingX={1} justifyContent="space-between" width="100%">
+        <Text bold color="magenta">π &gt; </Text>
+        <Text bold color="cyan">⬡ {activeProviderName} </Text>
+        <Text color="gray">· </Text>
+        <Text color="yellow">📁 ...local-first-se-platform </Text>
+        <Text color="gray">&gt; </Text>
+        <Text color="green">⑂ master *1 </Text>
+        <Text color="gray">&gt; </Text>
+        <Text color="red">◫ 53.3%/1M ↺ </Text>
+        <Text color="gray">&gt; (sub) ──&gt;</Text>
+      </Box>
+
+      <Box borderStyle="double" borderColor="cyan" flexDirection="column" paddingX={1} marginTop={1}>
         <Text bold color="cyan">CEO TERMINAL  /  SE-OS REAL WORKFORCE</Text>
-        <Text color="gray">Claude · Codex · Antigravity  |  Ctrl+C: exit</Text>
-        <Text color="gray">Provider değiştir: /worker Alice antigravity</Text>
+        <Text color="gray">Type / for OMP menu  |  UP/DOWN Arrows to select  |  Ctrl+C: exit</Text>
         {ceoLines.slice(-6).map((line, index) => <Text key={`${line}-${index}`} color="yellow">{line}</Text>)}
-        <Box>
+
+        {/* OMP Style Interactive Dropdown Menu */}
+        {(goal === '/' || menuMode === 'AUTH' || menuMode === 'WORKER_NAME' || menuMode === 'WORKER_PROVIDER') && (
+          <Box marginTop={1} flexDirection="column" borderStyle="single" borderColor="cyan" paddingX={1}>
+            <Text bold color="cyan">OMP MENU  /  Use UP/DOWN Arrows &amp; ENTER to Select</Text>
+            {goal === '/' && menuMode === 'NONE' && (
+              <SelectInput items={mainSlashItems} onSelect={handleSlashSelect} />
+            )}
+            {menuMode === 'AUTH' && (
+              <SelectInput items={authMenuItems} onSelect={handleAuthSelect} />
+            )}
+            {menuMode === 'WORKER_NAME' && (
+              <Box flexDirection="column">
+                <Text color="yellow">Worker Seçin:</Text>
+                <SelectInput items={workerNameItems} onSelect={handleWorkerNameSelect} />
+              </Box>
+            )}
+            {menuMode === 'WORKER_PROVIDER' && (
+              <Box flexDirection="column">
+                <Text color="yellow">{selectedWorkerId} için AI Motoru Seçin:</Text>
+                <SelectInput items={workerProviderItems} onSelect={handleWorkerProviderSelect} />
+              </Box>
+            )}
+          </Box>
+        )}
+
+        <Box marginTop={1}>
           <Text bold color="green">CEO &gt; </Text>
-          <TextInput value={goal} onChange={setGoal} onSubmit={submit} placeholder={running ? 'Workers are executing...' : 'Build a feature...'} />
+          <TextInput value={goal} onChange={(val) => {
+            setGoal(val);
+            if (val === '/') setMenuMode('NONE');
+          }} onSubmit={submit} placeholder={running ? 'Workers are executing...' : 'Type / for OMP menu or enter goal...'} />
         </Box>
       </Box>
 

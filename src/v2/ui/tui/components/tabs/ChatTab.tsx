@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { Box, Text, useInput } from 'ink';
 import TextInput from 'ink-text-input';
+import SelectInput from 'ink-select-input';
 import { TelemetrySnapshot } from '../../../../contracts/itelemetry_aggregator';
 import { Kernel } from '../../../../kernel/kernel';
 
@@ -29,24 +30,96 @@ export interface ChatMessage {
 export const ChatTab: React.FC<ChatTabProps> = ({ snapshot, onSubmitChatGoal, messages, onMessagesChange, onExitChat, kernel }) => {
   const [inputVal, setInputVal] = useState<string>('');
   const [submitting, setSubmitting] = useState(false);
+  const [menuMode, setMenuMode] = useState<'NONE' | 'AUTH' | 'WORKER_NAME' | 'WORKER_PROVIDER'>('NONE');
+  const [selectedWorkerId, setSelectedWorkerId] = useState<string>('');
+
   useInput((_input: string, key: any) => {
-    if (key.escape) onExitChat();
+    if (key.escape) {
+      if (menuMode !== 'NONE') {
+        setMenuMode('NONE');
+        setInputVal('');
+      } else {
+        onExitChat();
+      }
+    }
   });
 
-  const availableCommands = [
-    { cmd: '/worker <name> <provider>', desc: 'Yapay zeka motorunu değiştir (Örn: /worker Alice antigravity)' },
-    { cmd: '/auth <provider>', desc: 'Hesap bağlama ve doğrulama durumunu incele (Örn: /auth claude)' },
-    { cmd: '/terminals', desc: 'Masaüstünde 5 adet fiziksel canlı OS terminal penceresi aç' },
-    { cmd: '/status', desc: 'Canlı çalışanların ve AI sağlayıcılarının durumunu göster' },
-    { cmd: '/start', desc: 'Mimar Alice ile kararlaştırılan projeyi 5 terminalde başlat' },
-    { cmd: '/help', desc: 'Komut paleti ve kullanım rehberini göster' },
-    { cmd: '/exit', desc: 'SE-OS sistemini ve açılan pencereleri kapat' },
+  const slashMenuItems = [
+    { label: '🔐 /auth — Yapay Zeka Hesap Bağlama & Giriş Durumu (Yön tuşlarıyla seçin)', value: 'AUTH' },
+    { label: '🤖 /worker — Çalışan AI Motorunu Değiştir (Worker-AI Ataması)', value: 'WORKER' },
+    { label: '🖥️ /terminals — Masaüstünde 5 Tane Fiziksel OS Terminal Penceresi Aç', value: 'TERMINALS' },
+    { label: '📊 /status — Çalışanların ve Motorların Durumunu Göster', value: 'STATUS' },
+    { label: '🚀 /start — Mimar Alice İle Kararlaştırılan Projeyi Başlat', value: 'START' },
+    { label: '❓ /help — Kullanım Kılavuzu', value: 'HELP' },
   ];
 
-  const matchingCommands = inputVal.startsWith('/')
-    ? availableCommands.filter((c) => c.cmd.toLowerCase().startsWith(inputVal.toLowerCase()) || inputVal === '/')
-    : [];
+  const authMenuItems = [
+    { label: '🔐 Claude Code CLI [Giriş: claude login / ANTHROPIC_API_KEY]', value: 'claude' },
+    { label: '🔐 Codex CLI (OpenAI) [Giriş: codex login / OPENAI_API_KEY]', value: 'codex' },
+    { label: '🔐 Antigravity AI Engine [Giriş: agy auth login / AGY_PATH]', value: 'antigravity' },
+    { label: '🔐 Gemini CLI [Giriş: gcloud auth / GEMINI_API_KEY]', value: 'gemini' },
+  ];
 
+  const workerNameItems = [
+    { label: '👤 Alice (Planner / Architect)', value: 'Alice' },
+    { label: '👤 Bob (Software Engineer / Backend)', value: 'Bob' },
+    { label: '👤 Charlie (Security & Reliability)', value: 'Charlie' },
+    { label: '👤 Diana (QA & Accessibility)', value: 'Diana' },
+    { label: '👤 Eve (Research & Release)', value: 'Eve' },
+  ];
+
+  const workerProviderItems = [
+    { label: '⭐️ Antigravity AI Engine (agy)', value: 'antigravity' },
+    { label: '   Claude Code CLI (claude)', value: 'claude' },
+    { label: '   Codex CLI (codex)', value: 'codex' },
+    { label: '   Gemini CLI (gemini)', value: 'gemini' },
+  ];
+
+  const handleSlashSelect = (item: { label: string; value: string }) => {
+    if (item.value === 'AUTH') {
+      setMenuMode('AUTH');
+      setInputVal('/auth');
+    } else if (item.value === 'WORKER') {
+      setMenuMode('WORKER_NAME');
+      setInputVal('/worker');
+    } else if (item.value === 'TERMINALS') {
+      setMenuMode('NONE');
+      setInputVal('');
+      handleSend('/terminals');
+    } else if (item.value === 'STATUS') {
+      setMenuMode('NONE');
+      setInputVal('');
+      handleSend('/status');
+    } else if (item.value === 'START') {
+      setMenuMode('NONE');
+      setInputVal('');
+      handleSend('/start');
+    } else if (item.value === 'HELP') {
+      setMenuMode('NONE');
+      setInputVal('');
+      handleSend('/help');
+    }
+  };
+
+  const handleAuthSelect = (item: { label: string; value: string }) => {
+    setMenuMode('NONE');
+    setInputVal('');
+    handleSend(`/auth ${item.value}`);
+  };
+
+  const handleWorkerNameSelect = (item: { label: string; value: string }) => {
+    setSelectedWorkerId(item.value);
+    setMenuMode('WORKER_PROVIDER');
+    setInputVal(`/worker ${item.value}`);
+  };
+
+  const handleWorkerProviderSelect = (item: { label: string; value: string }) => {
+    const workerName = selectedWorkerId || 'Alice';
+    setMenuMode('NONE');
+    setInputVal('');
+    setSelectedWorkerId('');
+    handleSend(`/worker ${workerName} ${item.value}`);
+  };
   const teamMessages = kernel
     ? kernel.getWorkerStore().list().flatMap((worker) => kernel.getCollaborationEngine().getInbox(worker.id).map((message) => ({ ...message, recipientName: worker.name }))).slice(-8)
     : [];
@@ -127,15 +200,29 @@ export const ChatTab: React.FC<ChatTabProps> = ({ snapshot, onSubmitChatGoal, me
         ))}
       </Box>
 
-      {inputVal.startsWith('/') && matchingCommands.length > 0 && (
+      {(inputVal === '/' || menuMode === 'AUTH' || menuMode === 'WORKER_NAME' || menuMode === 'WORKER_PROVIDER') && (
         <Box marginTop={1} flexDirection="column" borderStyle="single" borderColor="yellow" padding={1}>
-          <Text bold color="yellow">COMMAND PALETTE  /  Type slash commands (OMP Style)</Text>
-          {matchingCommands.map((c) => (
-            <Box key={c.cmd} justifyContent="space-between">
-              <Text bold color="cyan">{c.cmd}</Text>
-              <Text color="gray">{c.desc}</Text>
+          <Text bold color="yellow">
+            INTERACTIVE MENU  /  Use UP/DOWN Arrows & ENTER to Select (OMP Style)
+          </Text>
+          {inputVal === '/' && menuMode === 'NONE' && (
+            <SelectInput items={slashMenuItems} onSelect={handleSlashSelect} />
+          )}
+          {menuMode === 'AUTH' && (
+            <SelectInput items={authMenuItems} onSelect={handleAuthSelect} />
+          )}
+          {menuMode === 'WORKER_NAME' && (
+            <Box flexDirection="column">
+              <Text color="cyan">Çalışan AI Motorunu Değiştirmek İçin Çalışanı Seçin:</Text>
+              <SelectInput items={workerNameItems} onSelect={handleWorkerNameSelect} />
             </Box>
-          ))}
+          )}
+          {menuMode === 'WORKER_PROVIDER' && (
+            <Box flexDirection="column">
+              <Text color="cyan">{selectedWorkerId} İçin Yeni AI Motorunu Seçin:</Text>
+              <SelectInput items={workerProviderItems} onSelect={handleWorkerProviderSelect} />
+            </Box>
+          )}
         </Box>
       )}
 

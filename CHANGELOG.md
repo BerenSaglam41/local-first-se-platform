@@ -6,6 +6,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 
+## [v2.0.0-m30.9] - 2026-07-28
+
+### Added (Interactive Arrow-Key SelectInput Menus for Slash Commands)
+- **Dynamic Ink `SelectInput` Components**: Integrated dynamic, interactive arrow-key selection menus in `ChatTab.tsx` using `ink-select-input`.
+- **Interactive `/auth` Provider Menu**: Pressing `/auth` displays interactive provider choices (Claude, Codex, Antigravity, Gemini). Selecting with UP/DOWN arrow keys and pressing ENTER outputs detailed auth setup instructions with zero manual text typing.
+- **Interactive `/worker` Hot-Swap Menu**: Typing `/worker` opens an interactive 2-step menu to select a worker (`Alice`, `Bob`, `Charlie`, `Diana`, `Eve`) and pick their new AI Provider with arrow keys.
+
+
 ## [v2.0.0-m30.8] - 2026-07-28
 
 ### Added (Interactive Slash-Command Palette & /auth Setup Guide)
