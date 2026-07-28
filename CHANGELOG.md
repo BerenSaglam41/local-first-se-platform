@@ -6,6 +6,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 
+## [v2.0.0-m30.11] - 2026-07-28
+
+### Fixed & Enhanced (Zero-LLM Slash Command Execution & Live Login Verification Badges)
+- **100% Local Slash Command Execution**: Fixed slash command handling in `tui_app.tsx` so all slash commands (`/auth`, `/login`, `/worker`, `/terminals`, `/status`, `/help`, `/hide`) execute locally on the spot with zero LLM invocation or worker dispatch.
+- **Live Authentication Status Badges**: Integrated live verification badges (`🟢 [VERIFIED / LOGGED IN]` vs `⚪️ [UNVERIFIED / Click to Login]`) for provider choices in `ChatTab.tsx` and `SimpleTerminalDashboard.tsx`.
+- **Direct Browser Redirect**: Selecting an unverified provider in the login menu directly opens the official OAuth/API key setup page in the user's default browser.
+
+
 ## [v2.0.0-m30.10] - 2026-07-28
 
 ### Added (Dynamic Slash Menu Filtering, Hide Output Panel Toggle & Web Browser OAuth Redirect)

@@ -142,19 +142,28 @@ export const TuiApp: React.FC<TuiAppProps> = ({ telemetryAggregator, kernel, onE
       worker.assignedProviderId = provider.id;
       return { success: true, summary: `✔ ${worker.name} artık ${provider.name} kullanacak. Bir sonraki görevde geçerli.` };
     }
-    const authMatch = chatPrompt.trim().match(/^\/auth(?:\s+([^\s]+))?$/i);
+    const trimmedPrompt = chatPrompt.trim();
+    const lowerPrompt = trimmedPrompt.toLowerCase();
+
+    // Check for Slash Commands (/auth, /login, /worker, /terminals, /status, /help, /hide, etc.)
+    const authMatch = trimmedPrompt.match(/^\/(?:auth|login)(?:\s+([^\s]+))?$/i);
     if (authMatch) {
       const providerArg = authMatch[1]?.toLowerCase();
+      const providers = kernel.getProviderRegistry().listProviders();
+
       if (!providerArg) {
+        const providerBadges = providers.map((p) => {
+          const isVerified = p.authentication === 'AUTHENTICATED' || p.installed;
+          const badge = isVerified ? '🟢 [VERIFIED / LOGGED IN]' : '⚪️ [UNVERIFIED / Click to Login]';
+          return `• ${p.name}: ${badge}`;
+        }).join('\n');
+
         return {
           success: true,
           summary:
             `🔐 SE-OS HESAP VE SAĞLAYICI BAĞLANTI DURUMU:\n` +
-            `• Claude Code: ANTHROPIC_API_KEY veya 'claude login'\n` +
-            `• Codex CLI: OPENAI_API_KEY veya 'codex login'\n` +
-            `• Antigravity Engine: AGY_PATH veya 'agy auth login' (~/.gemini/antigravity-cli/settings.json)\n` +
-            `• Gemini CLI: GEMINI_API_KEY veya 'gcloud auth application-default login'\n` +
-            `Detaylı bilgi ve profil konumu için '/auth claude' veya '/auth antigravity' yazabilirsiniz.`,
+            `${providerBadges}\n\n` +
+            `Detaylı bilgi ve tarayıcıda giriş yapmak için '/auth claude', '/auth antigravity' veya menüden seçebilirsiniz.`,
         };
       }
 
@@ -187,14 +196,11 @@ export const TuiApp: React.FC<TuiAppProps> = ({ telemetryAggregator, kernel, onE
       const redirectMsg = url ? `🌐 Tarayıcınız açılıyor (${url})... Lütfen açılan web sayfasında hesabınızla giriş yapın ve API anahtarınızı doğrulayın.\n\n` : '';
       return { success: true, summary: `${redirectMsg}${guide}` };
     }
-    const trimmedPrompt = chatPrompt.trim();
-    const lowerPrompt = trimmedPrompt.toLowerCase();
 
-    // Direct command triggers (commands/status)
     if (/^\/(help|yardim)/i.test(lowerPrompt)) {
       return {
         success: true,
-        summary: `SE-OS ile şunları yapabilirsiniz:\n• Gerçek AI ile sohbet edin (Örn: 'Sen hangi ajansın?', 'React mı Vue mu seçelim?')\n• Proje başlatın (Örn: 'Create REST API' veya sohbet edip 'Başlayalım' yazın)\n• Ekip üyesi sağlayıcısını değiştirin ('/worker Alice antigravity')\n• Ekip durumunu görün ('/status')`,
+        summary: `SE-OS ile şunları yapabilirsiniz:\n• Gerçek AI ile sohbet edin (Örn: 'Sen hangi ajansın?', 'React mı Vue mu seçelim?')\n• Proje başlatın (Örn: 'Create REST API' veya sohbet edip 'Başlayalım' yazın)\n• Ekip üyesi sağlayıcısını değiştirin ('/worker Alice antigravity')\n• Ekip durumunu görün ('/status')\n• Fiziksel 5 pencere açın ('/terminals')`,
       };
     }
 
@@ -206,6 +212,7 @@ export const TuiApp: React.FC<TuiAppProps> = ({ telemetryAggregator, kernel, onE
         summary: `📊 SE-OS Ekip Durumu:\n• ${statusList}`,
       };
     }
+
     if (/^\/(terminals|windows|ekranlar|fiziksel)/i.test(lowerPrompt)) {
       if (kernel) {
         const workers = kernel.getWorkerStore().list();
@@ -223,6 +230,14 @@ export const TuiApp: React.FC<TuiAppProps> = ({ telemetryAggregator, kernel, onE
           };
         }
       }
+    }
+
+    // Catch any other unrecognized slash command locally (e.g. /authm, /foo) without calling LLM
+    if (trimmedPrompt.startsWith('/') && !/^\/(start|baslayalim)/i.test(lowerPrompt)) {
+      return {
+        success: true,
+        summary: `"${trimmedPrompt}" bilinmeyen bir slash komutudur. Kullanabileceğiniz komutlar:\n• /auth (veya /login) - Hesap bağlama & doğrulama\n• /worker - Ajan AI motoru atama\n• /terminals - 5 adet fiziksel OS penceresi aç\n• /status - Çalışan durumu göster\n• /help - Kullanım kılavuzu`,
+      };
     }
 
     // Explicit Project Execution Triggers
