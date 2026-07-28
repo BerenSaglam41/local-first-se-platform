@@ -203,14 +203,18 @@ export const TuiApp: React.FC<TuiAppProps> = ({ telemetryAggregator, kernel, onE
 
     // Conversational Chat — Invoke the real assigned AI Provider (Mimar Alice / Lead Co-Pilot)
     try {
-      const chatContextPrompt = `You are Alice, Lead Architect and CEO Co-Pilot of SE-OS (Local-First AI Software Engineering Operating System).
+      const chatContextPrompt = `You are Alice, Lead Architect and Autonomous Co-Pilot of SE-OS (Local-First AI Software Engineering Operating System).
+You lead a 5-worker engineering team (Alice: Architect, Bob: Backend, Charlie: Security, Diana: QA, Eve: DevOps).
 The user (CEO) is speaking to you in chat: "${trimmedPrompt}"
 
 Instructions:
 1. Respond to the user naturally and conversationally in Turkish.
-2. If the user is asking a general question (e.g. "nasılsın", "hangi yapay zeka ajansısın", "mimari nasıl olmalı"), answer intelligently and helpfully as their Lead AI Engineer.
-3. If the user is describing a software feature or project proposal they want to build, explain your proposed architecture concisely and end by telling them to type "Başlayalım" or "Start" to trigger the 5-worker engineering team.
+2. If the user asks a general question (e.g. "nasılsın", "hangi yapay zeka ajansısın", "neler yapabilirsin"), answer intelligently and helpfully as their Lead AI Engineer.
+3. If the user is proposing a software project/feature:
+   + If the request is vague, ask clarifying questions or suggest technical choices.
+   + When you assess that the requirements/architecture are clear enough and you feel READY to build (or the user asked to start/build), explain your architectural decision concisely and append the exact tag '[DECISION:LAUNCH_PROJECT: <finalized goal in English>]' at the very end of your response.
 4. Keep responses concise and formatted cleanly for a terminal display.`;
+
       const reasoningRes = await kernel.getReasoningCoordinator().requestReasoning({
         requestId: `chat-${Date.now()}`,
         missionId: 'chat-mission',
@@ -219,22 +223,44 @@ Instructions:
       });
 
       if (reasoningRes.success && reasoningRes.response?.responseText) {
-        const aiText = reasoningRes.response.responseText.trim();
-        // If the prompt was a feature idea, remember it as draft goal
-        if (/(yapalam|yapalım|ekleyelim|olsun|nasıl|fikir|proje|uygulama|yap|ekle)/i.test(lowerPrompt)) {
-          setDraftGoal(trimmedPrompt);
+        const rawText = reasoningRes.response.responseText.trim();
+        const launchMatch = rawText.match(/\[DECISION:LAUNCH_PROJECT:\s*([^\]]+)\]/i);
+
+        if (launchMatch) {
+          const finalizedGoal = launchMatch[1].trim();
+          const cleanText = rawText.replace(/\[DECISION:LAUNCH_PROJECT:\s*[^\]]+\]/gi, '').trim();
+
+          telemetryAggregator.logMessage('INFO', `Alice autonomous decision: LAUNCH_PROJECT for "${finalizedGoal}"`);
+
+          const orchestrator = kernel.getProjectLifecycleOrchestrator();
+          const candidateProjectId = activeProjectId || orchestrator.getLatestProjectId();
+          const candidateState = candidateProjectId ? orchestrator.getState(candidateProjectId) : undefined;
+          const isActiveProject = candidateState?.status === 'PLANNING' || candidateState?.status === 'EXECUTING_MISSIONS';
+          const projectId = isActiveProject ? candidateProjectId : undefined;
+
+          const execResult = projectId
+            ? await orchestrator.continueProject(projectId, finalizedGoal)
+            : await orchestrator.runProject(finalizedGoal, { absolutePath: thisDocumentsProjectPath(finalizedGoal) });
+
+          setActiveProjectId(execResult.state.projectId);
+
+          return {
+            success: true,
+            summary: `${cleanText}\n\n🚀 Mimar Alice projeyi başlatma kararı aldı! (5 terminaldeki ekip '${finalizedGoal}' üzerinde çalışıyor)`,
+          };
         }
-        return { success: true, summary: aiText };
+
+        return { success: true, summary: rawText };
       } else {
         return {
           success: true,
-          summary: `Selam! Ben Alice, SE-OS Baş Mimarı ve Co-Pilot'ınız. Ekibimiz (Alice, Bob, Charlie, Diana, Eve) hazır. Ne yapmak istediğinizi söyleyin, birlikte planlayıp projeyi başlatalım!`,
+          summary: `Selam! Ben Alice, SE-OS Baş Mimarı ve Co-Pilot'ınız. Ekibimiz (Alice, Bob, Charlie, Diana, Eve) hazır. Ne yapmak istediğinizi söyleyin, mimariyi netleştirip kararı birlikte verelim!`,
         };
       }
     } catch (_err) {
       return {
         success: true,
-        summary: `Harikayım, buradayım! 🚀 SE-OS ekibiniz online ve hazır. Bir proje fikri verin veya 'Create REST API' yazarak ekibi tetikleyin!`,
+        summary: `Harikayım, buradayım! 🚀 SE-OS ekibiniz online ve hazır. Bana proje fikrinizi anlatın, hazır olduğumuzda ekibimi hemen harekete geçireyim!`,
       };
     }
   };
