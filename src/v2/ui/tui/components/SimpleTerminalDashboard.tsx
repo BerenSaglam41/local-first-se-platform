@@ -45,12 +45,21 @@ export const SimpleTerminalDashboard: React.FC<SimpleTerminalDashboardProps> = (
   ];
 
   const authMenuItems = [
-    { label: 'claude       Claude Code CLI [Giriş: claude login / ANTHROPIC_API_KEY]', value: 'claude' },
-    { label: 'codex        Codex CLI (OpenAI) [Giriş: codex login / OPENAI_API_KEY]', value: 'codex' },
-    { label: 'antigravity  Antigravity AI Engine [Giriş: agy auth login / AGY_PATH]', value: 'antigravity' },
-    { label: 'gemini       Gemini CLI [Giriş: gcloud auth / GEMINI_API_KEY]', value: 'gemini' },
-  ];
-
+    { id: 'claude', name: 'Claude Code CLI' },
+    { id: 'codex', name: 'Codex CLI (OpenAI)' },
+    { id: 'antigravity', name: 'Antigravity AI Engine' },
+    { id: 'gemini', name: 'Gemini CLI' },
+  ].map((item) => {
+    const provider = snapshot.runtimeProviders.find(
+      (p) => p.id === `plugin-${item.id}` || p.id === `plugin-${item.id}-cli` || p.name.toLowerCase().includes(item.id)
+    );
+    const isVerified = provider?.authentication === 'AUTHENTICATED' || provider?.installed;
+    const badge = isVerified ? '🟢 [VERIFIED / LOGGED IN]' : '⚪️ [UNVERIFIED / Click to Login]';
+    return {
+      label: `${item.id.padEnd(12)} ${item.name.padEnd(28)} ${badge}`,
+      value: item.id,
+    };
+  });
   const workerNameItems = [
     { label: 'Alice        Planner / Architect (Lead Co-Pilot)', value: 'Alice' },
     { label: 'Bob          Software Engineer / Backend', value: 'Bob' },
@@ -211,10 +220,16 @@ export const SimpleTerminalDashboard: React.FC<SimpleTerminalDashboardProps> = (
 
         <Box marginTop={1}>
           <Text bold color="green">CEO &gt; </Text>
-          <TextInput value={goal} onChange={(val) => {
-            setGoal(val);
-            if (!val.startsWith('/')) setMenuMode('NONE');
-          }} onSubmit={submit} placeholder={running ? 'Workers are executing...' : 'Type / for OMP menu or enter goal...'} />
+          <TextInput
+            focus={menuMode === 'NONE' && !goal.startsWith('/')}
+            value={goal}
+            onChange={(val) => {
+              setGoal(val);
+              if (!val.startsWith('/')) setMenuMode('NONE');
+            }}
+            onSubmit={submit}
+            placeholder={running ? 'Workers are executing...' : 'Type / for OMP menu or enter goal...'}
+          />
         </Box>
       </Box>
 

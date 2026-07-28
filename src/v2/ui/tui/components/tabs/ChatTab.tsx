@@ -54,11 +54,21 @@ export const ChatTab: React.FC<ChatTabProps> = ({ snapshot, onSubmitChatGoal, me
   ];
 
   const authMenuItems = [
-    { label: '🔐 Claude Code CLI [Giriş: claude login / ANTHROPIC_API_KEY]', value: 'claude' },
-    { label: '🔐 Codex CLI (OpenAI) [Giriş: codex login / OPENAI_API_KEY]', value: 'codex' },
-    { label: '🔐 Antigravity AI Engine [Giriş: agy auth login / AGY_PATH]', value: 'antigravity' },
-    { label: '🔐 Gemini CLI [Giriş: gcloud auth / GEMINI_API_KEY]', value: 'gemini' },
-  ];
+    { id: 'claude', name: 'Claude Code CLI' },
+    { id: 'codex', name: 'Codex CLI (OpenAI)' },
+    { id: 'antigravity', name: 'Antigravity AI Engine' },
+    { id: 'gemini', name: 'Gemini CLI' },
+  ].map((item) => {
+    const provider = snapshot.runtimeProviders.find(
+      (p) => p.id === `plugin-${item.id}` || p.id === `plugin-${item.id}-cli` || p.name.toLowerCase().includes(item.id)
+    );
+    const isVerified = provider?.authentication === 'AUTHENTICATED' || provider?.installed;
+    const badge = isVerified ? '🟢 [VERIFIED / LOGGED IN]' : '⚪️ [UNVERIFIED / Click to Login]';
+    return {
+      label: `${item.id.padEnd(12)} ${item.name.padEnd(28)} ${badge}`,
+      value: item.id,
+    };
+  });
 
   const workerNameItems = [
     { label: '👤 Alice (Planner / Architect)', value: 'Alice' },
@@ -228,7 +238,13 @@ export const ChatTab: React.FC<ChatTabProps> = ({ snapshot, onSubmitChatGoal, me
 
       <Box marginTop={1} borderStyle="single" borderColor="yellow" paddingX={1}>
         <Text bold color="yellow">YOU  &gt; </Text>
-        <TextInput value={inputVal} onChange={setInputVal} onSubmit={handleSend} placeholder={submitting ? 'Current project is running...' : 'Type / for command palette or talk to Alice...'} />
+        <TextInput
+          focus={menuMode === 'NONE' && !inputVal.startsWith('/')}
+          value={inputVal}
+          onChange={setInputVal}
+          onSubmit={handleSend}
+          placeholder={submitting ? 'Current project is running...' : 'Type / for command palette or talk to Alice...'}
+        />
       </Box>
       <Box marginTop={0}>
         <Text color="gray">Enter = send goal  ·  ESC = overview  ·  Tab = next tab  {submitting ? '·  The team is working…' : ''}</Text>

@@ -6,6 +6,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 
+## [v2.0.0-m30.13] - 2026-07-28
+
+### Fixed & Refined (Full OMP Parity for Slash Commands, Dynamic Autocomplete & Clean Local Dispatch)
+- **Full OMP Slash Command Parity**: Ensured all slash commands (`/auth`, `/login`, `/worker`, `/terminals`, `/status`, `/help`, `/hide`, `/exit`) execute 100% locally on the spot with zero LLM reasoning calls and zero `"Dispatched to real workers..."` lines.
+- **Dynamic Dropdown Filtering**: Typing letters after `/` (e.g. `/a`, `/au`, `/w`, `/work`) keeps the autocomplete dropdown open and dynamically filters matching items as the user types.
+- **Interactive Web Browser OAuth Launch**: Selecting an unverified provider in the `/auth` or `/login` menu automatically opens the default web browser to the official OAuth/API key setup page.
+
+
 ## [v2.0.0-m30.12] - 2026-07-28
 
 ### Fixed & Refined (Clean Prompt Stream Output & Elimination of Spurious Dispatched Line)
