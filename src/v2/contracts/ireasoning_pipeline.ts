@@ -12,6 +12,8 @@ export interface ReasoningContext {
   resumeConversation?: boolean;
   /** Environment inherited by the provider CLI for this worker's local account/profile. */
   environment?: Record<string, string>;
+  /** Optional custom system instructions passed to the provider. */
+  systemPrompt?: string;
 }
 
 export interface ReasoningRequest {

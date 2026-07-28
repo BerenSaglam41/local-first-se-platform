@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useMemo } from 'react';
 import { Box, Text, useApp, useInput } from 'ink';
 import TextInput from 'ink-text-input';
 import SelectInput from 'ink-select-input';
@@ -35,7 +35,7 @@ export const SimpleTerminalDashboard: React.FC<SimpleTerminalDashboardProps> = (
     }
   });
 
-  const mainSlashItems = [
+  const mainSlashItems = useMemo(() => [
     { label: 'login        Login: choose provider (Claude, Codex, Antigravity, Gemini)', value: 'AUTH' },
     { label: 'logout       Logout from OAuth provider', value: 'LOGOUT' },
     { label: 'hide         Toggle workforce output panel (Paneli Göster/Gizle)', value: 'HIDE' },
@@ -43,9 +43,9 @@ export const SimpleTerminalDashboard: React.FC<SimpleTerminalDashboardProps> = (
     { label: 'worker       Hot-swap worker AI provider (Worker-AI Ataması)', value: 'WORKER' },
     { label: 'terminals    Masaüstünde 5 adet fiziksel canlı OS terminal penceresi aç', value: 'TERMINALS' },
     { label: 'stats        Launch local stats dashboard', value: 'STATS' },
-  ];
+  ], []);
 
-  const authMenuItems = [
+  const authMenuItems = useMemo(() => [
     { id: 'claude', name: 'Claude Code CLI' },
     { id: 'codex', name: 'Codex CLI (OpenAI)' },
     { id: 'antigravity', name: 'Antigravity AI Engine' },
@@ -60,21 +60,22 @@ export const SimpleTerminalDashboard: React.FC<SimpleTerminalDashboardProps> = (
       label: `${item.id.padEnd(12)} ${item.name.padEnd(28)} ${badge}`,
       value: item.id,
     };
-  });
-  const workerNameItems = [
+  }), [snapshot.runtimeProviders]);
+
+  const workerNameItems = useMemo(() => [
     { label: 'Alice        Planner / Architect (Lead Co-Pilot)', value: 'Alice' },
     { label: 'Bob          Software Engineer / Backend', value: 'Bob' },
     { label: 'Charlie      Security & Reliability Engineer', value: 'Charlie' },
     { label: 'Diana        QA & Accessibility Engineer', value: 'Diana' },
     { label: 'Eve          Research & Release Verification Engineer', value: 'Eve' },
-  ];
+  ], []);
 
-  const workerProviderItems = [
+  const workerProviderItems = useMemo(() => [
     { label: 'antigravity  Antigravity AI Engine (agy)', value: 'antigravity' },
     { label: 'claude       Claude Code CLI (claude)', value: 'claude' },
     { label: 'codex        Codex CLI (codex)', value: 'codex' },
-  ];
-
+    { label: 'gemini       Gemini CLI (gemini)', value: 'gemini' },
+  ], []);
   const submit = async (value: string) => {
     const command = value.trim();
     if (!command || running) return;
@@ -145,7 +146,7 @@ export const SimpleTerminalDashboard: React.FC<SimpleTerminalDashboardProps> = (
     submit(`/worker ${workerName} ${item.value}`);
   };
 
-  const workforceLines = snapshot.workers.map((worker) => {
+  const workforceLines = useMemo(() => snapshot.workers.map((worker) => {
     const session = snapshot.aiSessions.find((item) => item.workerId === worker.id);
     const isWorking = worker.status === 'BUSY' || session?.status === 'STREAMING';
     const state = isWorking
@@ -157,12 +158,9 @@ export const SimpleTerminalDashboard: React.FC<SimpleTerminalDashboardProps> = (
           : session
             ? 'TAMAMLANDI'
             : 'BEKLİYOR';
-    // Prefer the provider's real response over the prompt that was sent to it — a worker's own
-    // task/system prompt is not "what it did," and showing it back as if it were made the
-    // TAMAMLANDI/HATA lines look like real output when they were only ever the outgoing request.
     const task = (worker.currentTaskTitle || session?.finalResponse || session?.prompt || 'Yeni görev bekliyor').replace(/\s+/g, ' ').slice(0, 120);
     return { worker, state, task: state === 'BLOKLANDI' ? 'Önceki görev başarısız; bu worker başlatılmadı' : task };
-  });
+  }), [snapshot.workers, snapshot.aiSessions, snapshot.projectStatus]);
 
   const activeProviderName = snapshot.runtimeProviders.find((p) => p.active)?.name || snapshot.activeRuntimeProviderId || 'Antigravity AI Engine';
   const workspaceFolder = path.basename(snapshot.verification?.workspacePath || process.cwd());
@@ -170,9 +168,9 @@ export const SimpleTerminalDashboard: React.FC<SimpleTerminalDashboardProps> = (
   const heapMemoryMb = Math.round(process.memoryUsage().heapUsed / 1024 / 1024);
 
   const filterTerm = goal.startsWith('/') ? goal.slice(1).trim().toLowerCase() : '';
-  const filteredMainSlashItems = mainSlashItems.filter(
+  const filteredMainSlashItems = useMemo(() => mainSlashItems.filter(
     (item) => item.label.toLowerCase().includes(filterTerm) || item.value.toLowerCase().includes(filterTerm)
-  );
+  ), [mainSlashItems, filterTerm]);
 
   return (
     <Box flexDirection="column" padding={1} width="100%">

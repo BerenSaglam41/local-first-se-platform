@@ -6,6 +6,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 
+## [v2.0.0-m30.15] - 2026-07-28
+
+### Fixed (Concise Chat Task Title & System Prompt Separation)
+- **Clean Live Activity Spinner Display**: Separated full chat system instructions into `context.systemPrompt` so the on-screen live spinner line displays a concise description (`Alice ile konuşuluyor... ("...")`) without dumping the multi-line system prompt text.
+- **ReasoningContext Extension**: Added `systemPrompt?: string` to `ReasoningContext` in `ireasoning_pipeline.ts` and supported it in `cli_runtime_plugin.ts`.
+
+
 ## [v2.0.0-m30.14] - 2026-07-28
 
 ### Added (OMP Live Task Activity Line, Rounded Input Framing & Unified Stream Experience)

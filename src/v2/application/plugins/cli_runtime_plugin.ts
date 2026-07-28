@@ -116,7 +116,7 @@ export class CliRuntimePlugin extends EventEmitter implements IRuntimePlugin {
   }
 
   async execute(taskPayload: Record<string, any>): Promise<Record<string, any>> {
-    const prompt = taskPayload.prompt || taskPayload.title || `${this.config.name} Execution Task`;
+    const prompt = taskPayload.context?.systemPrompt || taskPayload.prompt || taskPayload.title || `${this.config.name} Execution Task`;
     const workerId = taskPayload.workerId || 'unknown-worker';
     const timeoutMs = typeof taskPayload.timeoutMs === 'number' ? taskPayload.timeoutMs : DEFAULT_EXECUTION_TIMEOUT_MS;
     const onOutputChunk: ((stream: 'stdout' | 'stderr', chunk: string) => void) | undefined = taskPayload.onOutputChunk;

@@ -61,7 +61,7 @@ export const TuiApp: React.FC<TuiAppProps> = ({ telemetryAggregator, kernel, onE
   useEffect(() => {
     const timer = setInterval(() => {
       setSnapshot(telemetryAggregator.getSnapshot());
-    }, 500);
+    }, 1500);
     return () => clearInterval(timer);
   }, [telemetryAggregator]);
 
@@ -298,9 +298,11 @@ Instructions:
         requestId: `chat-${Date.now()}`,
         missionId: 'chat-mission',
         workerId: 'emp-alice',
-        goal: chatContextPrompt,
+        goal: `Alice ile konuşuluyor... ("${trimmedPrompt.slice(0, 35).replace(/\n/g, ' ')}")`,
+        context: {
+          systemPrompt: chatContextPrompt,
+        },
       });
-
       if (reasoningRes.success && reasoningRes.response?.responseText) {
         const rawText = reasoningRes.response.responseText.trim();
         const launchMatch = rawText.match(/\[DECISION:LAUNCH_PROJECT:\s*([^\]]+)\]/i);
