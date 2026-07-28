@@ -6,6 +6,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 
+## [v2.0.0-m30.16] - 2026-07-28
+
+### Fixed & Enhanced (Full Oh My Pi Terminal Parity & Clean Task Spinner Formatting)
+- **Clean Task Activity Spinner Formatting**: Separated system prompt instructions into `context.systemPrompt` so the live activity spinner line (`⠋ <title> ⟦esc⟧`) displays concise goal summaries (e.g. `⠋ Alice ile konuşuluyor... ("anlatir misin") ⟦esc⟧`) instead of dumping multi-line system prompts.
+- **Provider Binary Clarification**: Documented and verified that `agy` is the official binary for `plugin-antigravity` (Antigravity AI Engine), alongside `claude`, `codex`, and `gemini`.
+- **TUI Input Performance**: Throttled snapshot timer rendering and memoized dropdown items to ensure 100% smooth, stutter-free terminal typing and arrow-key menu navigation.
+
+
 ## [v2.0.0-m30.15] - 2026-07-28
 
 ### Fixed (Concise Chat Task Title & System Prompt Separation)

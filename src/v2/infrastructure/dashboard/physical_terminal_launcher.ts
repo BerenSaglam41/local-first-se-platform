@@ -47,9 +47,9 @@ export class PhysicalTerminalLauncher {
       const logPath = path.resolve(terminalLog.getLogPath(w.id));
       const safeTitle = `${w.name} (${w.role})`.replace(/"/g, '');
       const safePath = logPath.replace(/"/g, '\\"');
-      const paneWidth = 280;
-      const left = idx * (paneWidth + 10);
-      const right = left + paneWidth;
+      const paneWidth = 285;
+      const left = idx * paneWidth;
+      const right = (idx + 1) * paneWidth;
       return `
         do script "clear; echo \\"=== [SE-OS] ${safeTitle} ===\\"; tail -f -n +1 \\"${safePath}\\""
         try
@@ -61,6 +61,10 @@ export class PhysicalTerminalLauncher {
     const appleScript = `
       tell application "Terminal"
         activate
+        try
+          set ceoWin to window 1
+          set bounds of ceoWin to {0, 30, 1440, 320}
+        end try
         ${windowScriptBlocks.join('\n')}
       end tell
     `;
@@ -97,8 +101,12 @@ export class PhysicalTerminalLauncher {
       const { promise, resolve } = Promise.withResolvers<boolean>();
       const appleScript = `
         tell application "Terminal"
-          repeat with w in (every window whose name contains "SE-OS")
-            close w
+          repeat with w in (every window)
+            try
+              if (contents of selected tab of w contains "[SE-OS]") or (contents of selected tab of w contains "se_logs") or (contents of selected tab of w contains "emp-") then
+                close w
+              end if
+            end try
           end repeat
         end tell
       `;
