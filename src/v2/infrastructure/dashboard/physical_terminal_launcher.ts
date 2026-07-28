@@ -45,14 +45,14 @@ export class PhysicalTerminalLauncher {
 
     const windowScriptBlocks = workers.map((w, idx) => {
       const logPath = path.resolve(terminalLog.getLogPath(w.id));
-      const safeTitle = `${w.name} (${w.role})`.replace(/"/g, '');
+      const safeTitle = `${w.name} (${w.role})`.replace(/["'\\]/g, '');
       const safePath = logPath.replace(/"/g, '\\"');
-      const providerName = w.assignedProviderId || 'unassigned';
+      const providerName = (w.assignedProviderId || 'unassigned').replace(/["'\\]/g, '');
       const paneWidth = 285;
       const left = idx * paneWidth;
       const right = (idx + 1) * paneWidth;
       return `
-        do script "clear && echo \\"\\033[1;33m╔════════════════════════════════════════════════════════════════╗\\033[0m\\" && echo \\"\\033[1;36m ║ SE-OS WORKFORCE TERMINAL: ${safeTitle} \\033[0m\\" && echo \\"\\033[1;35m ║ Provider: ${providerName} \\033[0m\\" && echo \\"\\033[1;33m╚════════════════════════════════════════════════════════════════╝\\033[0m\\n\\" && tail -f -n +1 \\"${safePath}\\""
+        do script "clear && printf '\\033[1;33m╔════════════════════════════════════════════════════════════════╗\\033[0m\\n\\033[1;36m ║ SE-OS WORKFORCE TERMINAL: ${safeTitle}\\033[0m\\n\\033[1;35m ║ Provider: ${providerName}\\033[0m\\n\\033[1;33m╚════════════════════════════════════════════════════════════════╝\\033[0m\\n\\n' && tail -f -n +1 \\"${safePath}\\""
         try
           set bounds of window 1 to {${left}, 330, ${right}, 750}
         end try
@@ -76,17 +76,11 @@ export class PhysicalTerminalLauncher {
       if (code === 0) {
         resolve({ success: true, count: workers.length });
       } else {
-        // Fallback to opening Terminal via open command if osascript fails
-        try {
-          spawn('open', ['-a', 'Terminal'], { detached: true, stdio: 'ignore' });
-          resolve({ success: true, count: workers.length });
-        } catch {
-          resolve({
-            success: false,
-            count: 0,
-            error: `macOS Terminal izni gerekli. Lütfen Sistem Ayarları > Gizlilik ve Güvenlik > Otomasyon altından Terminal iznini onaylayın.`,
-          });
-        }
+        resolve({
+          success: false,
+          count: 0,
+          error: `macOS Terminal otomasyon izni gerekli. Lütfen Sistem Ayarları > Gizlilik ve Güvenlik > Otomasyon altından Terminal iznini onaylayın.`,
+        });
       }
     });
 

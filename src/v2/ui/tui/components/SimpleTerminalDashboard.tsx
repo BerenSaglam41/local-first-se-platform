@@ -49,7 +49,6 @@ export const SimpleTerminalDashboard: React.FC<SimpleTerminalDashboardProps> = (
     { id: 'claude', name: 'Claude Code CLI' },
     { id: 'codex', name: 'Codex CLI (OpenAI)' },
     { id: 'antigravity', name: 'Antigravity AI Engine' },
-    { id: 'gemini', name: 'Gemini CLI' },
   ].map((item) => {
     const provider = snapshot.runtimeProviders.find(
       (p) => p.id === `plugin-${item.id}` || p.id === `plugin-${item.id}-cli` || p.name.toLowerCase().includes(item.id)
@@ -74,34 +73,37 @@ export const SimpleTerminalDashboard: React.FC<SimpleTerminalDashboardProps> = (
     { label: 'antigravity  Antigravity AI Engine (agy)', value: 'antigravity' },
     { label: 'claude       Claude Code CLI (claude)', value: 'claude' },
     { label: 'codex        Codex CLI (codex)', value: 'codex' },
-    { label: 'gemini       Gemini CLI (gemini)', value: 'gemini' },
   ], []);
 
-  const submit = async (value: string) => {
+  const executeCommand = async (value: string, options?: { isMenuSelection?: boolean }) => {
     const command = value.trim();
     if (!command || running) return;
 
-    if (menuMode !== 'NONE') {
-      return;
-    }
-
-    if (command.startsWith('/')) {
-      const knownFullCommands = [
-        '/auth', '/login', '/logout', '/worker', '/terminals', '/windows',
-        '/status', '/stats', '/help', '/yardim', '/hide', '/output', '/start', '/baslayalim'
-      ];
-      const firstWord = command.split(/\s+/)[0].toLowerCase();
-      const isKnownFullCommand = knownFullCommands.includes(firstWord);
-
-      if (!isKnownFullCommand && filteredMainSlashItems.length > 0) {
+    if (!options?.isMenuSelection) {
+      if (menuMode !== 'NONE') {
         return;
+      }
+
+      if (command.startsWith('/')) {
+        const knownFullCommands = [
+          '/auth', '/login', '/logout', '/worker', '/terminals', '/windows',
+          '/status', '/stats', '/help', '/yardim', '/hide', '/output', '/start', '/baslayalim'
+        ];
+        const firstWord = command.split(/\s+/)[0].toLowerCase();
+        const isKnownFullCommand = knownFullCommands.includes(firstWord);
+
+        if (!isKnownFullCommand && filteredMainSlashItems.length > 0) {
+          return;
+        }
       }
     }
 
     setGoal('');
     const time = new Date().toLocaleTimeString();
-    const userMsg = { id: `m-${Date.now()}`, sender: 'CEO' as const, text: command, timestamp: time };
-    setMessages((prev) => [...prev.slice(-7), userMsg]);
+    if (!options?.isMenuSelection) {
+      const userMsg = { id: `m-${Date.now()}`, sender: 'CEO' as const, text: command, timestamp: time };
+      setMessages((prev) => [...prev.slice(-7), userMsg]);
+    }
 
     if (command.toLowerCase() === '/hide' || command.toLowerCase() === '/output') {
       setShowWorkforceOutput((prev) => !prev);
@@ -159,13 +161,14 @@ export const SimpleTerminalDashboard: React.FC<SimpleTerminalDashboardProps> = (
           timestamp: new Date().toLocaleTimeString(),
         },
       ]);
+    } else if (item.value === 'TERMINALS') {
       setMenuMode('NONE');
       setGoal('');
-      submit('/terminals');
+      executeCommand('/terminals', { isMenuSelection: true });
     } else if (item.value === 'STATUS' || item.value === 'STATS') {
       setMenuMode('NONE');
       setGoal('');
-      submit('/status');
+      executeCommand('/status', { isMenuSelection: true });
     } else if (item.value === 'LOGOUT') {
       setMenuMode('NONE');
       setGoal('');
@@ -184,7 +187,7 @@ export const SimpleTerminalDashboard: React.FC<SimpleTerminalDashboardProps> = (
   const handleAuthSelect = (item: { label: string; value: string }) => {
     setMenuMode('NONE');
     setGoal('');
-    submit(`/auth ${item.value}`);
+    executeCommand(`/auth ${item.value}`, { isMenuSelection: true });
   };
 
   const handleWorkerNameSelect = (item: { label: string; value: string }) => {
@@ -198,7 +201,7 @@ export const SimpleTerminalDashboard: React.FC<SimpleTerminalDashboardProps> = (
     setMenuMode('NONE');
     setGoal('');
     setSelectedWorkerId('');
-    submit(`/worker ${workerName} ${item.value}`);
+    executeCommand(`/worker ${workerName} ${item.value}`, { isMenuSelection: true });
   };
 
   const workforceLines = useMemo(() => snapshot.workers.map((worker) => {
@@ -313,7 +316,7 @@ export const SimpleTerminalDashboard: React.FC<SimpleTerminalDashboardProps> = (
               setGoal(val);
               if (!val.startsWith('/')) setMenuMode('NONE');
             }}
-            onSubmit={submit}
+            onSubmit={executeCommand}
             placeholder={running ? 'Workers are executing...' : 'Type / for OMP menu or enter goal...'}
           />
         </Box>

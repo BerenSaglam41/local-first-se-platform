@@ -6,6 +6,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 
+## [v2.0.0-m30.20] - 2026-07-28
+
+### Fixed (Physical macOS Terminals, Gemini Removal & Menu Prompt Silence)
+- **Physical Terminal Launcher**: Fixed AppleScript syntax crash caused by ANSI escape sequences (`\033`) in `PhysicalTerminalLauncher.ts`. Replaced with standard `printf` statements so `/terminals` reliably spawns 5 native macOS Terminal.app windows tiled side-by-side.
+- **Complete Gemini Removal**: Removed obsolete `gemini` references from `/auth` guides, provider aliases, error messages, and `SelectInput` dropdown menus across `tui_app.tsx`, `SimpleTerminalDashboard.tsx`, and `ChatTab.tsx`. Catalog retains 3 engines: `claude`, `codex`, and `antigravity`.
+- **Silent Menu Selection**: Added `isMenuSelection` flag to `executeCommand()` in `SimpleTerminalDashboard.tsx`. Selecting slash options via arrow keys + `Enter` directly displays the clean system response card without logging a redundant `CEO > /auth <provider>` prompt line.
+
 ## [v2.0.0-m30.19] - 2026-07-28
 
 ### Fixed (Dropdown Menu Autocomplete & Dual-Submission Prevention)

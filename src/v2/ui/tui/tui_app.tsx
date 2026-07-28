@@ -133,12 +133,11 @@ export const TuiApp: React.FC<TuiAppProps> = ({ telemetryAggregator, kernel, onE
         codex: 'plugin-codex-cli',
         antigravity: 'plugin-antigravity',
         agy: 'plugin-antigravity',
-        gemini: 'plugin-gemini-cli',
       };
       const providerId = providerAliases[providerToken] || providerToken;
       const provider = kernel.getProviderRegistry().listProviders().find((candidate) => candidate.id === providerId);
       if (!worker) return { success: false, summary: `Worker bulunamadı: ${workerCommand[1]}. Kullanım: /worker Alice antigravity`, sender: 'SYSTEM' };
-      if (!provider) return { success: false, summary: `Provider bulunamadı: ${workerCommand[2]}. Kullanılabilir: Claude, Codex, Antigravity, Gemini`, sender: 'SYSTEM' };
+      if (!provider) return { success: false, summary: `Provider bulunamadı: ${workerCommand[2]}. Kullanılabilir: Claude, Codex, Antigravity`, sender: 'SYSTEM' };
       worker.assignedProviderId = provider.id;
       return { success: true, summary: `✔ ${worker.name} artık ${provider.name} kullanacak. Bir sonraki görevde geçerli.`, sender: 'SYSTEM' };
     }
@@ -172,14 +171,12 @@ export const TuiApp: React.FC<TuiAppProps> = ({ telemetryAggregator, kernel, onE
         claude: `🔐 Claude Code Hesap Bağlama:\n1. Terminalde 'claude login' çalıştırın veya ANTHROPIC_API_KEY tanımlayın.\n2. Profil konumu: ~/.claude/credentials.json\n3. Test etmek için: '/worker Alice claude'`,
         codex: `🔐 Codex CLI (OpenAI) Hesap Bağlama:\n1. Terminalde 'codex login' çalıştırın veya OPENAI_API_KEY tanımlayın.\n2. Profil konumu: ~/.codex/auth.json\n3. Test etmek için: '/worker Bob codex'`,
         antigravity: `🔐 Antigravity AI Engine Hesap Bağlama:\n1. Terminalde 'agy auth login' çalıştırın veya AGY_PATH tanımlayın.\n2. Profil konumu: ~/.gemini/antigravity-cli/settings.json\n3. Test etmek için: '/worker Charlie antigravity'`,
-        gemini: `🔐 Gemini CLI Hesap Bağlama:\n1. Terminalde 'gcloud auth application-default login' çalıştırın veya GEMINI_API_KEY tanımlayın.\n2. Profil konumu: ~/.config/gemini/credentials.json\n3. Test etmek için: '/worker Diana gemini'`,
       };
 
       const loginUrls: Record<string, string> = {
         claude: 'https://console.anthropic.com/settings/keys',
         codex: 'https://platform.openai.com/api-keys',
         antigravity: 'https://aistudio.google.com/app/apikey',
-        gemini: 'https://aistudio.google.com/app/apikey',
       };
 
       const key = Object.keys(guides).find((k) => providerArg.includes(k)) || providerArg;
@@ -193,7 +190,7 @@ export const TuiApp: React.FC<TuiAppProps> = ({ telemetryAggregator, kernel, onE
         }
       }
 
-      const guide = guides[key] || `Bilinmeyen sağlayıcı: ${providerArg}. Kullanılabilir: claude, codex, antigravity, gemini`;
+      const guide = guides[key] || `Bilinmeyen sağlayıcı: ${providerArg}. Kullanılabilir: claude, codex, antigravity`;
       const redirectMsg = url ? `🌐 Tarayıcınız açılıyor (${url})... Lütfen açılan web sayfasında hesabınızla giriş yapın ve API anahtarınızı doğrulayın.\n\n` : '';
       return { success: true, summary: `${redirectMsg}${guide}`, sender: 'SYSTEM' };
     }
