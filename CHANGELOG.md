@@ -6,6 +6,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 
+## [v2.0.0-m30.14] - 2026-07-28
+
+### Added (OMP Live Task Activity Line, Rounded Input Framing & Unified Stream Experience)
+- **Pulsing Activity Spinner Line**: Integrated `ink-spinner` dots animation (`⠋ <current task> ⟦esc⟧`) right above the rounded prompt input box in `SimpleTerminalDashboard.tsx`, matching `can1357/oh-my-pi`'s live task status bar.
+- **Rounded Input Framing**: Updated CEO terminal input box with rounded borders (`borderStyle="round"`), mirroring OMP's `╭─ ... ╰─` prompt framing.
+- **Unified Stream Experience**: Consolidated chat, slash commands, and multi-worker status into one seamless, unified terminal stream.
+
+
 ## [v2.0.0-m30.13] - 2026-07-28
 
 ### Fixed & Refined (Full OMP Parity for Slash Commands, Dynamic Autocomplete & Clean Local Dispatch)

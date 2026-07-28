@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { Box, Text, useApp, useInput } from 'ink';
 import TextInput from 'ink-text-input';
 import SelectInput from 'ink-select-input';
+import Spinner from 'ink-spinner';
 import * as path from 'path';
 import { TelemetrySnapshot } from '../../../contracts/itelemetry_aggregator.js';
 import { ChatSubmitResult } from './tabs/ChatTab.js';
@@ -218,7 +219,16 @@ export const SimpleTerminalDashboard: React.FC<SimpleTerminalDashboardProps> = (
           </Box>
         )}
 
-        <Box marginTop={1}>
+        {/* OMP Live Task Activity Line (Pulsing Spinner & ESC Hint) */}
+        {(running || snapshot.workers.some((w) => w.status === 'BUSY')) && (
+          <Box marginTop={1} paddingX={1}>
+            <Text color="cyan">
+              <Spinner type="dots" /> {snapshot.workers.find((w) => w.status === 'BUSY')?.currentTaskTitle || snapshot.businessGoal || 'running task and unit tests...'} <Text color="yellow">⟦esc⟧</Text>
+            </Text>
+          </Box>
+        )}
+
+        <Box marginTop={1} borderStyle="round" borderColor="yellow" paddingX={1}>
           <Text bold color="green">CEO &gt; </Text>
           <TextInput
             focus={menuMode === 'NONE' && !goal.startsWith('/')}
