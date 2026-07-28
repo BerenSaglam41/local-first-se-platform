@@ -6,6 +6,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 
+## [v2.0.0-m30.8] - 2026-07-28
+
+### Added (Interactive Slash-Command Palette & /auth Setup Guide)
+- **OMP-Style Command Palette**: Added interactive slash-command autocomplete box (`/worker`, `/auth`, `/terminals`, `/status`, `/start`, `/help`, `/exit`) in `ChatTab.tsx`.
+- **Interactive Provider Auth Status (`/auth`)**: Added `/auth` and `/auth <provider>` command handler in `tui_app.tsx` for instant provider login status and step-by-step auth profile instructions.
+
+
 ## [v2.0.0-m30.7] - 2026-07-28
 
 ### Enhanced (Tiled Physical Terminal Window Layout & Clean Process Teardown)

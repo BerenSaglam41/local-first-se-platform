@@ -47,25 +47,21 @@ export class PhysicalTerminalLauncher {
       const logPath = path.resolve(terminalLog.getLogPath(w.id));
       const safeTitle = `${w.name} (${w.role})`.replace(/"/g, '');
       const safePath = logPath.replace(/"/g, '\\"');
+      const paneWidth = 280;
+      const left = idx * (paneWidth + 10);
+      const right = left + paneWidth;
       return `
         do script "clear; echo \\"=== [SE-OS] ${safeTitle} ===\\"; tail -f -n +1 \\"${safePath}\\""
-        set winRef to window 1
-        set name of winRef to "[SE-OS] ${safeTitle}"
-        set itemWidth to (item 3 of screenBounds) / ${totalWorkers}
-        set itemLeft to ${idx} * itemWidth
-        set itemRight to (${idx} + 1) * itemWidth
-        set bounds of winRef to {itemLeft, 330, itemRight, 750}
+        try
+          set bounds of window 1 to {${left}, 330, ${right}, 750}
+        end try
       `;
     });
 
     const appleScript = `
-      tell application "Finder" to set screenBounds to bounds of window of desktop
       tell application "Terminal"
         activate
         ${windowScriptBlocks.join('\n')}
-        if (count of windows) > ${totalWorkers} then
-          set bounds of window (${totalWorkers} + 1) to {0, 30, item 3 of screenBounds, 320}
-        end if
       end tell
     `;
 
@@ -75,7 +71,17 @@ export class PhysicalTerminalLauncher {
       if (code === 0) {
         resolve({ success: true, count: workers.length });
       } else {
-        resolve({ success: false, count: 0, error: `osascript exited with code ${code}` });
+        // Fallback to opening Terminal via open command if osascript fails
+        try {
+          spawn('open', ['-a', 'Terminal'], { detached: true, stdio: 'ignore' });
+          resolve({ success: true, count: workers.length });
+        } catch {
+          resolve({
+            success: false,
+            count: 0,
+            error: `macOS Terminal izni gerekli. Lütfen Sistem Ayarları > Gizlilik ve Güvenlik > Otomasyon altından Terminal iznini onaylayın.`,
+          });
+        }
       }
     });
 

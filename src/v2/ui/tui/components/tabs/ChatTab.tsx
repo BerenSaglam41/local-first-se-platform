@@ -32,10 +32,24 @@ export const ChatTab: React.FC<ChatTabProps> = ({ snapshot, onSubmitChatGoal, me
   useInput((_input: string, key: any) => {
     if (key.escape) onExitChat();
   });
+
+  const availableCommands = [
+    { cmd: '/worker <name> <provider>', desc: 'Yapay zeka motorunu değiştir (Örn: /worker Alice antigravity)' },
+    { cmd: '/auth <provider>', desc: 'Hesap bağlama ve doğrulama durumunu incele (Örn: /auth claude)' },
+    { cmd: '/terminals', desc: 'Masaüstünde 5 adet fiziksel canlı OS terminal penceresi aç' },
+    { cmd: '/status', desc: 'Canlı çalışanların ve AI sağlayıcılarının durumunu göster' },
+    { cmd: '/start', desc: 'Mimar Alice ile kararlaştırılan projeyi 5 terminalde başlat' },
+    { cmd: '/help', desc: 'Komut paleti ve kullanım rehberini göster' },
+    { cmd: '/exit', desc: 'SE-OS sistemini ve açılan pencereleri kapat' },
+  ];
+
+  const matchingCommands = inputVal.startsWith('/')
+    ? availableCommands.filter((c) => c.cmd.toLowerCase().startsWith(inputVal.toLowerCase()) || inputVal === '/')
+    : [];
+
   const teamMessages = kernel
     ? kernel.getWorkerStore().list().flatMap((worker) => kernel.getCollaborationEngine().getInbox(worker.id).map((message) => ({ ...message, recipientName: worker.name }))).slice(-8)
     : [];
-
   const handleSend = (val: string) => {
     if (submitting) return;
     const text = val.trim();
@@ -113,9 +127,21 @@ export const ChatTab: React.FC<ChatTabProps> = ({ snapshot, onSubmitChatGoal, me
         ))}
       </Box>
 
+      {inputVal.startsWith('/') && matchingCommands.length > 0 && (
+        <Box marginTop={1} flexDirection="column" borderStyle="single" borderColor="yellow" padding={1}>
+          <Text bold color="yellow">COMMAND PALETTE  /  Type slash commands (OMP Style)</Text>
+          {matchingCommands.map((c) => (
+            <Box key={c.cmd} justifyContent="space-between">
+              <Text bold color="cyan">{c.cmd}</Text>
+              <Text color="gray">{c.desc}</Text>
+            </Box>
+          ))}
+        </Box>
+      )}
+
       <Box marginTop={1} borderStyle="single" borderColor="yellow" paddingX={1}>
         <Text bold color="yellow">YOU  &gt; </Text>
-        <TextInput value={inputVal} onChange={setInputVal} onSubmit={handleSend} placeholder={submitting ? 'Current project is running...' : 'e.g. Add JWT Authentication middleware...'} />
+        <TextInput value={inputVal} onChange={setInputVal} onSubmit={handleSend} placeholder={submitting ? 'Current project is running...' : 'Type / for command palette or talk to Alice...'} />
       </Box>
       <Box marginTop={0}>
         <Text color="gray">Enter = send goal  ·  ESC = overview  ·  Tab = next tab  {submitting ? '·  The team is working…' : ''}</Text>

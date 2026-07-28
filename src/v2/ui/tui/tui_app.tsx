@@ -142,6 +142,33 @@ export const TuiApp: React.FC<TuiAppProps> = ({ telemetryAggregator, kernel, onE
       worker.assignedProviderId = provider.id;
       return { success: true, summary: `✔ ${worker.name} artık ${provider.name} kullanacak. Bir sonraki görevde geçerli.` };
     }
+    const authMatch = chatPrompt.trim().match(/^\/auth(?:\s+([^\s]+))?$/i);
+    if (authMatch) {
+      const providerArg = authMatch[1]?.toLowerCase();
+      if (!providerArg) {
+        return {
+          success: true,
+          summary:
+            `🔐 SE-OS HESAP VE SAĞLAYICI BAĞLANTI DURUMU:\n` +
+            `• Claude Code: ANTHROPIC_API_KEY veya 'claude login'\n` +
+            `• Codex CLI: OPENAI_API_KEY veya 'codex login'\n` +
+            `• Antigravity Engine: AGY_PATH veya 'agy auth login' (~/.gemini/antigravity-cli/settings.json)\n` +
+            `• Gemini CLI: GEMINI_API_KEY veya 'gcloud auth application-default login'\n` +
+            `Detaylı bilgi ve profil konumu için '/auth claude' veya '/auth antigravity' yazabilirsiniz.`,
+        };
+      }
+
+      const guides: Record<string, string> = {
+        claude: `🔐 Claude Code Hesap Bağlama:\n1. Terminalde 'claude login' çalıştırın veya ANTHROPIC_API_KEY tanımlayın.\n2. Profil konumu: ~/.claude/credentials.json\n3. Test etmek için: '/worker Alice claude'`,
+        codex: `🔐 Codex CLI (OpenAI) Hesap Bağlama:\n1. Terminalde 'codex login' çalıştırın veya OPENAI_API_KEY tanımlayın.\n2. Profil konumu: ~/.codex/auth.json\n3. Test etmek için: '/worker Bob codex'`,
+        antigravity: `🔐 Antigravity AI Engine Hesap Bağlama:\n1. Terminalde 'agy auth login' çalıştırın veya AGY_PATH tanımlayın.\n2. Profil konumu: ~/.gemini/antigravity-cli/settings.json\n3. Test etmek için: '/worker Charlie antigravity'`,
+        gemini: `🔐 Gemini CLI Hesap Bağlama:\n1. Terminalde 'gcloud auth application-default login' çalıştırın veya GEMINI_API_KEY tanımlayın.\n2. Profil konumu: ~/.config/gemini/credentials.json\n3. Test etmek için: '/worker Diana gemini'`,
+      };
+
+      const key = Object.keys(guides).find((k) => providerArg.includes(k)) || providerArg;
+      const guide = guides[key] || `Bilinmeyen sağlayıcı: ${providerArg}. Kullanılabilir: claude, codex, antigravity, gemini`;
+      return { success: true, summary: guide };
+    }
     const trimmedPrompt = chatPrompt.trim();
     const lowerPrompt = trimmedPrompt.toLowerCase();
 
