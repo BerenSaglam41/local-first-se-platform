@@ -6,6 +6,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 
+## [v2.0.0-m30.5] - 2026-07-28
+
+### Added (Native Physical OS Terminal Window Launcher & /terminals Command)
+- **Native Physical Terminal Window Launcher (`PhysicalTerminalLauncher`)**: Added `src/v2/infrastructure/dashboard/physical_terminal_launcher.ts` supporting cross-platform native physical terminal window launching (macOS Terminal.app via `osascript`, Windows PowerShell, Linux `xterm`).
+- **CEO Chat `/terminals` Command**: Added `/terminals` (and aliases `/windows`, `/ekranlar`, `/fiziksel`) command to `tui_app.tsx` that instantly pops open 5 separate physical OS terminal windows on the user's desktop, each live-tailing its worker's log.
+
+
 ## [v2.0.0-m30.4] - 2026-07-28
 
 ### Enhanced (Specialized Workforce Skills & Token-Optimized Caveman Mode)

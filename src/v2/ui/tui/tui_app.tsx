@@ -22,6 +22,7 @@ import { ProjectWizard } from './components/ProjectWizard.js';
 import { ProjectSelector } from './components/ProjectSelector.js';
 import { Kernel } from '../../kernel/kernel.js';
 import { openPath } from './safe_process.js';
+import { PhysicalTerminalLauncher } from '../../infrastructure/dashboard/physical_terminal_launcher.js';
 
 interface TuiAppProps {
   telemetryAggregator: TelemetryAggregator;
@@ -159,6 +160,24 @@ export const TuiApp: React.FC<TuiAppProps> = ({ telemetryAggregator, kernel, onE
         success: true,
         summary: `📊 SE-OS Ekip Durumu:\n• ${statusList}`,
       };
+    }
+    if (/^\/(terminals|windows|ekranlar|fiziksel)/i.test(lowerPrompt)) {
+      if (kernel) {
+        const workers = kernel.getWorkerStore().list();
+        const terminalLog = kernel.getWorkerTerminalLog();
+        const result = await PhysicalTerminalLauncher.launchAll({ workers, terminalLog });
+        if (result.success) {
+          return {
+            success: true,
+            summary: `✔ Masaüstünüzde ${result.count} adet fiziksel canlı OS terminal penceresi açıldı! (Alice, Bob, Charlie, Diana, Eve pencerelerinden canlı süreci izleyebilirsiniz)`,
+          };
+        } else {
+          return {
+            success: false,
+            summary: `✖ Fiziksel terminal açılırken hata oluştu: ${result.error || 'Bilinmeyen hata'}`,
+          };
+        }
+      }
     }
 
     // Explicit Project Execution Triggers
