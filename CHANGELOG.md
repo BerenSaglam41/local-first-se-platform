@@ -6,6 +6,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 
+## [v2.0.0-m30.1] - 2026-07-27
+
+### Audit & Security (Security Best Practices Review & System Evaluation)
+- Conducted comprehensive security best-practices evaluation of SE-OS v2.0 core modules using `.agents/skills/security-best-practices`.
+- Confirmed process isolation safety (`shell: false`), path traversal containment in `execution_response_parser.ts`, and bounded telemetry memory limits.
+- Generated detailed vulnerability review report in `security_best_practices_report.md`.
+
+
 ## [v2.0.0-m30.0] - 2026-07-27
 
 ### Added & Enhanced (Milestone 30: Provider Fallback Chain, Conversational Chat Intent & Telemetry Hydration)
