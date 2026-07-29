@@ -6,6 +6,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 
+## [v2.0.0-m30.49] - 2026-07-29
+
+### Fixed (iTerm2 AppleScript Template Variable Omission)
+- **`writeBlocks` Template Restoration**: Fixed a compiler string template omission in `buildItermSplitPaneScript` where the `${writeBlocks}` variable (responsible for sending `tail -F` commands to the 5 worker panes) had been accidentally removed by the auto-repair tool during a previous swap edit. Restored the template reference to successfully resume command writing in the bottom panes.
+
 ## [v2.0.0-m30.48] - 2026-07-29
 
 ### Fixed (iTerm2 Window Cleanup & Restored Session Prompt Clearance)

@@ -234,6 +234,8 @@ export class PhysicalTerminalLauncher {
             write text (character id 3) without newline
             write text "${toLiteral(banner)}"
           end tell
+          
+          ${writeBlocks}
         end tell
       end tell
     `;
