@@ -185,11 +185,10 @@ export class PhysicalTerminalLauncher {
     const darkBackground = '{2000, 2000, 2000}';
 
     const toLiteral = (text: string) => PhysicalTerminalLauncher.toAppleScriptStringLiteral(text);
-
     const workerBlocks = workers.map((w, idx) => {
       const varName = `workerSession${idx}`;
       const prevVar = idx === 0 ? 'mainSession' : `workerSession${idx - 1}`;
-      const splitCall = idx === 0 ? 'split vertically with default profile' : 'split horizontally with default profile';
+      const splitCall = idx === 0 ? 'split horizontally with default profile' : 'split vertically with default profile';
       const shellCommand = PhysicalTerminalLauncher.buildWorkerShellCommand(w, terminalLog);
       return `
         tell ${prevVar}

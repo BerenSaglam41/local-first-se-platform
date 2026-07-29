@@ -84,12 +84,12 @@ describe('PhysicalTerminalLauncher.buildItermSplitPaneScript', () => {
     expect(script).toContain('set name to "SE-OS-seos-test-42-workforce"');
   });
 
-  it('splits vertically once then horizontally once per additional worker, addressing each new session directly (no keystrokes)', () => {
+  it('splits horizontally once then vertically once per additional worker to create columns side-by-side (no keystrokes)', () => {
     const script = PhysicalTerminalLauncher.buildItermSplitPaneScript(fakeWorkers, fakeTerminalLog, 'seos-test-1');
-    expect(script).toContain('split vertically with default profile');
-    const splitHorizontalCount = (script.match(/split horizontally with default profile/g) || []).length;
-    // 3 workers → 1 initial vertical split + 2 more horizontal splits to stack the remaining two.
-    expect(splitHorizontalCount).toBe(fakeWorkers.length - 1);
+    expect(script).toContain('split horizontally with default profile');
+    const splitVerticalCount = (script.match(/split vertically with default profile/g) || []).length;
+    // 3 workers → 1 initial horizontal split + 2 more vertical splits to stack columns side-by-side.
+    expect(splitVerticalCount).toBe(fakeWorkers.length - 1);
     expect(script).not.toContain('keystroke');
   });
 
