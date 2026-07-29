@@ -6,6 +6,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 
+## [v2.0.0-m30.38] - 2026-07-29
+
+### Fixed (iTerm2 Cold-Start Dictionary Initialization Race)
+- **iTerm2 AppleScript dictionary loading**: Fixed `-2741` class-name syntax error on cold starting iTerm2 by running a simple `tell application "iTerm2" to launch` command to explicitly bootstrap the dictionary server upon failure, and extending the backoff sleep delays (`attempt * 1000` ms) to allow the dictionary terminology database to load fully before compiling the main split-pane script.
+
 ## [v2.0.0-m30.37] - 2026-07-29
 
 ### Added (Dynamic Plugin Loading & Legacy Framework Bridge)

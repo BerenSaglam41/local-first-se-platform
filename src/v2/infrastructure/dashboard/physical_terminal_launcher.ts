@@ -153,7 +153,9 @@ export class PhysicalTerminalLauncher {
       }
       lastError = stderr.trim() || `osascript exit code ${code}`;
       if (attempt < maxAttempts && isDictionaryNotReadyYet(stderr)) {
-        await PhysicalTerminalLauncher.sleep(attempt * 500);
+        // Run a simple launch command to trigger iTerm2 startup and dictionary loading
+        await PhysicalTerminalLauncher.runOsascript('tell application "iTerm2" to launch');
+        await PhysicalTerminalLauncher.sleep(attempt * 1000);
         continue;
       }
       break;
