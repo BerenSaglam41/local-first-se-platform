@@ -54,17 +54,50 @@ export const TuiApp: React.FC<TuiAppProps> = ({ telemetryAggregator, kernel, onE
   // The project this conversation is about. Set once by the first runProject() call and reused
   // by every subsequent chat turn via continueProject() — this is what makes the chat an ongoing
   // conversation against one real workspace instead of a fresh project per message.
-  const [activeProjectId, setActiveProjectId] = useState<string | undefined>(undefined);
+  const [activeProjectId, setActiveProjectId] = useState<string | undefined>(() => {
+    if (kernel) {
+      const projects = kernel.getProjectLifecycleOrchestrator().listProjects();
+      if (projects.length > 0) {
+        return projects[0].state.projectId;
+      }
+    }
+    return undefined;
+  });
   const [draftGoal, setDraftGoal] = useState<string | undefined>(undefined);
   // selected; storing messages here prevents Esc -> Dashboard -> Chat from losing the session.
-  const [chatMessages, setChatMessages] = useState<ChatMessage[]>([
-    {
-      id: 'm1',
-      sender: 'SYSTEM',
-      text: 'SE-OS Interactive Chat Session Ready. Type any feature request to evolve project.',
-      timestamp: new Date().toLocaleTimeString(),
-    },
-  ]);
+  const [chatMessages, setChatMessages] = useState<ChatMessage[]>(() => {
+    const messages: ChatMessage[] = [
+      {
+        id: 'm1',
+        sender: 'SYSTEM',
+        text: 'SE-OS Interactive Chat Session Ready. Type any feature request to evolve project.',
+        timestamp: new Date().toLocaleTimeString(),
+      },
+    ];
+    if (kernel) {
+      const projects = kernel.getProjectLifecycleOrchestrator().listProjects();
+      if (projects.length > 0) {
+        const activeProj = projects[0];
+        activeProj.state.conversationHistory.forEach((turn, idx) => {
+          messages.push({
+            id: `turn-goal-${idx}`,
+            sender: 'USER',
+            text: turn.goal || 'Goal executed',
+            timestamp: new Date(turn.timestamp).toLocaleTimeString(),
+          });
+          if (turn.summary) {
+            messages.push({
+              id: `turn-summary-${idx}`,
+              sender: 'SYSTEM',
+              text: `🤖 Alice: ${turn.summary}`,
+              timestamp: new Date(turn.timestamp).toLocaleTimeString(),
+            });
+          }
+        });
+      }
+    }
+    return messages;
+  });
 
   useEffect(() => {
     const timer = setInterval(() => {

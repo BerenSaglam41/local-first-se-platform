@@ -179,7 +179,7 @@ export class PhysicalTerminalLauncher {
    */
   static buildItermSplitPaneScript(workers: Worker[], terminalLog: WorkerTerminalLog, sessionId: string): string {
     const tabTitle = `SE-OS-${sessionId}-workforce`.replace(/["'\\]/g, '');
-    const banner = `cd "${process.cwd()}" && node dist/v2/cli/bin.js tui`;
+    const banner = `cd "${process.cwd()}" && SE_OS_ITERM=true node dist/v2/cli/bin.js tui`;
     // Near-black, in AppleScript's 16-bit-per-channel color format (0-65535) — the user asked for
     // a dark background instead of the pane default light-gray.
     const darkBackground = '{2000, 2000, 2000}';

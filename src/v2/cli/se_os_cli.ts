@@ -25,7 +25,9 @@ export class SeOsCli {
     // every window this app opens carries, safe regardless of which process created them (see
     // PhysicalTerminalLauncher.closeAll()'s own doc). Every fresh start is a clean slate, the
     // same way a restarted OMP session doesn't leave orphaned windows behind.
-    await PhysicalTerminalLauncher.closeAll().catch(() => {});
+    if (process.env.SE_OS_ITERM !== 'true') {
+      await PhysicalTerminalLauncher.closeAll().catch(() => {});
+    }
     await this.kernel.boot(configPath);
     await registerDefaultProviders(this.kernel, this.providerOverrides);
     const workers = this.kernel.getWorkerStore().list();

@@ -6,6 +6,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 
+## [v2.0.0-m30.47] - 2026-07-29
+
+### Added (TUI State Preservation on Takeover & iTerm Window Control)
+- **State & History Restoration**: Implemented auto-resume logic on TUI startup. When the new TUI process boots in the top iTerm pane, it automatically queries the latest active/interrupted project ID and restores the entire chat history (mapping goals/prompts as `USER` messages and Alice's completion summaries as `SYSTEM` messages with `🤖 Alice: ` prefixes). This ensures 100% visual and logical continuity, preventing the session from starting from scratch.
+- **`SE_OS_ITERM=true` Environment Control**: Passed `SE_OS_ITERM=true` environment variable to the TUI process spawned in the top pane. When this variable is present, `SeOsCli.boot()` skips `PhysicalTerminalLauncher.closeAll()`, preventing the new TUI process from closing its own host window on startup.
+
 ## [v2.0.0-m30.46] - 2026-07-29
 
 ### Added (Interactive CEO TUI Takeover in iTerm2 Top Pane)
