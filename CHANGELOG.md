@@ -6,6 +6,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 
+## [v2.0.0-m30.52] - 2026-07-29
+
+### Fixed (iTerm2 Target Window Closure Bug via ID-Based Isolation)
+- **ID-Based Window Isolation**: Fixed a critical bug where `close window 2` on cold start was accidentally closing our newly created target window (the one containing all the splits and the TUI) instead of the default startup window due to non-deterministic window index ordering in macOS. Implemented an explicit ID tracking loop (`set targetID to id of targetWindow`, closing only windows where `id is not targetID`), ensuring that our newly created 6-pane window is never closed under any circumstances.
+
 ## [v2.0.0-m30.51] - 2026-07-29
 
 ### Fixed (iTerm2 Cold-Start targetWindow Missing Value Error)

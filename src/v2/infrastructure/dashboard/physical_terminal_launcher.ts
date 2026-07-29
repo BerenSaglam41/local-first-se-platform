@@ -217,9 +217,14 @@ export class PhysicalTerminalLauncher {
         set targetWindow to (create window with default profile)
         if not wasRunning then
           delay 0.5
-          try
-            close window 2
-          end try
+          set targetID to id of targetWindow
+          repeat with w in (every window)
+            try
+              if id of w is not targetID then
+                close w
+              end if
+            end try
+          end repeat
         end if
         tell targetWindow
           set mainSession to current session
