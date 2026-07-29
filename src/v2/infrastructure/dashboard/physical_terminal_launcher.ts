@@ -185,22 +185,29 @@ export class PhysicalTerminalLauncher {
     const darkBackground = '{2000, 2000, 2000}';
 
     const toLiteral = (text: string) => PhysicalTerminalLauncher.toAppleScriptStringLiteral(text);
-    const workerBlocks = workers.map((w, idx) => {
+    const splitBlocks = workers.map((w, idx) => {
       const varName = `workerSession${idx}`;
       const prevVar = idx === 0 ? 'mainSession' : `workerSession${idx - 1}`;
       const splitCall = idx === 0 ? 'split horizontally with default profile' : 'split vertically with default profile';
-      const shellCommand = PhysicalTerminalLauncher.buildWorkerShellCommand(w, terminalLog);
       return `
         tell ${prevVar}
           set ${varName} to (${splitCall})
         end tell
-        delay 0.2
+        delay 0.1
+      `;
+    }).join('\n');
+
+    const writeBlocks = workers.map((w, idx) => {
+      const varName = `workerSession${idx}`;
+      const shellCommand = PhysicalTerminalLauncher.buildWorkerShellCommand(w, terminalLog);
+      return `
         tell ${varName}
           set background color to ${darkBackground}
           write text "${toLiteral(shellCommand)}"
         end tell
       `;
     }).join('\n');
+
     return `
       set wasRunning to application "iTerm" is running
       tell application "iTerm"
@@ -216,10 +223,17 @@ export class PhysicalTerminalLauncher {
           tell mainSession
             set name to "${tabTitle}"
             set background color to ${darkBackground}
-            delay 0.3
+          end tell
+          
+          ${splitBlocks}
+          
+          delay 0.5
+          
+          tell mainSession
             write text "${toLiteral(banner)}"
           end tell
-          ${workerBlocks}
+          
+          ${writeBlocks}
         end tell
       end tell
     `;

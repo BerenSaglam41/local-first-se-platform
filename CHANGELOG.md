@@ -6,6 +6,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 
+## [v2.0.0-m30.44] - 2026-07-29
+
+### Fixed (iTerm2 AppleScript Split-First Command Isolation)
+- **Command Execution Isolation**: Fixed a race condition where characters from different worker commands got mixed together or swallowed (e.g. typing `dex-clicll -f -n +1 ...` instead of the clean command) because a pane split was triggered while the previous pane's `write text` command was still actively transmitting characters. Redesigned the generator to perform all pane splits and construct the full layout first, sleep `delay 0.5` once to let all shells initialize, and then write commands to each pane sequentially, ensuring 100% clean command delivery.
+
 ## [v2.0.0-m30.43] - 2026-07-29
 
 ### Added (Alternate Screen Buffer Mode for TUI Exits)
