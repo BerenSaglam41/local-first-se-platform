@@ -202,7 +202,6 @@ export class PhysicalTerminalLauncher {
       const shellCommand = PhysicalTerminalLauncher.buildWorkerShellCommand(w, terminalLog);
       return `
         tell ${varName}
-          set background color to ${darkBackground}
           write text "${toLiteral(shellCommand)}"
         end tell
       `;
@@ -222,7 +221,6 @@ export class PhysicalTerminalLauncher {
           set mainSession to current session
           tell mainSession
             set name to "${tabTitle}"
-            set background color to ${darkBackground}
           end tell
           
           ${splitBlocks}
@@ -331,6 +329,13 @@ export class PhysicalTerminalLauncher {
   /** Real bash command text (valid shell syntax) for one worker's colored banner + live tail. */
   private static buildWorkerShellCommand(w: Worker, terminalLog: WorkerTerminalLog): string {
     const logPath = path.resolve(terminalLog.getLogPath(w.id));
+    
+    // Ensure that the log file directory and file exist prior to running tail
+    try {
+      fs.mkdirSync(path.dirname(logPath), { recursive: true });
+      fs.writeFileSync(logPath, '', { flag: 'a' });
+    } catch {}
+
     const safeTitle = `${w.name} (${w.role})`.replace(/["'\\]/g, '');
     const providerName = (w.assignedProviderId || 'unassigned').replace(/["'\\]/g, '');
     // Real ESC bytes (\x1b), not the literal 4-character text "\033" — see M30.25: AppleScript's
@@ -345,7 +350,7 @@ export class PhysicalTerminalLauncher {
     // (confirmed live: osascript timed out with -1712 "AppleEvent timed out" until this was
     // fixed) — the same class of "real byte vs. literal escape text" confusion as M30.25's \033
     // bug, just inverted (there it needed the real byte; here it needs the literal text).
-    return `clear && printf '${esc}[1;33m╔════════════════════════════════════════════════════════════════╗${esc}[0m\\n${esc}[1;36m ║ ${safeTitle}${esc}[0m\\n${esc}[1;35m ║ Provider: ${providerName}${esc}[0m\\n${esc}[1;33m╚════════════════════════════════════════════════════════════════╝${esc}[0m\\n\\n' && tail -f -n +1 "${logPath}"`;
+    return `clear && printf '${esc}[1;33m╔════════════════════════════════════════════════════════════════╗${esc}[0m\\n${esc}[1;36m ║ ${safeTitle}${esc}[0m\\n${esc}[1;35m ║ Provider: ${providerName}${esc}[0m\\n${esc}[1;33m╚════════════════════════════════════════════════════════════════╝${esc}[0m\\n\\n' && tail -F -n +1 "${logPath}"`;
   }
 
   /** Escapes a real shell command's text so it can be embedded as an AppleScript string literal

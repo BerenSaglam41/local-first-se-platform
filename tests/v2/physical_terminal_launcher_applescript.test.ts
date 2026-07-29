@@ -46,7 +46,7 @@ describe('PhysicalTerminalLauncher.buildMacOSSplitPaneScript', () => {
     const script = PhysicalTerminalLauncher.buildMacOSSplitPaneScript(fakeWorkers, fakeTerminalLog, 'seos-test-1');
     expect(script).toContain('Alice (Planner / Architect)');
     expect(script).toContain('Bob (Software Engineer)');
-    expect(script).toContain('tail -f -n +1');
+    expect(script).toContain('tail -F -n +1');
   });
 
   it('produces AppleScript that actually compiles (real osacompile, no Terminal window opened)', () => {
@@ -93,11 +93,9 @@ describe('PhysicalTerminalLauncher.buildItermSplitPaneScript', () => {
     expect(script).not.toContain('keystroke');
   });
 
-  it('sets a dark background on every pane', () => {
+  it('natively inherits the user default iTerm profile background styling (no color overrides)', () => {
     const script = PhysicalTerminalLauncher.buildItermSplitPaneScript(fakeWorkers, fakeTerminalLog, 'seos-test-1');
-    const darkBgCount = (script.match(/set background color to \{2000, 2000, 2000\}/g) || []).length;
-    // Main session + 3 worker sessions = 4 panes total.
-    expect(darkBgCount).toBe(fakeWorkers.length + 1);
+    expect(script).not.toContain('set background color');
   });
 
   it('produces AppleScript that actually compiles (real osacompile, no iTerm2 window opened)', () => {

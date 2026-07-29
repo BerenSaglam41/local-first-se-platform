@@ -6,6 +6,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 
+## [v2.0.0-m30.45] - 2026-07-29
+
+### Changed (iTerm2 Profile Background Inheritance & Robust Log Tailing)
+- **Theme Inheritance**: Completely removed the AppleScript custom background color overrides (`set background color to {2000, 2000, 2000}`) that were creating ugly opaque gray boxes on split panes. The spawned terminal window now natively inherits the user's default transparent/dark profile theme setup in iTerm2.
+- **Robust Log Tailing (`tail -F`)**: Switched the log tracking command from `tail -f` to `tail -F` (capital F) to track log files by name and dynamically retry. To prevent initial startup errors ("No such file or directory"), SE-OS now touches the log files and directory on disk immediately before launching the terminals.
+
 ## [v2.0.0-m30.44] - 2026-07-29
 
 ### Fixed (iTerm2 AppleScript Split-First Command Isolation)
