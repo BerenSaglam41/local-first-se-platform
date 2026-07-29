@@ -6,6 +6,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 
+## [v2.0.0-m30.51] - 2026-07-29
+
+### Fixed (iTerm2 Cold-Start targetWindow Missing Value Error)
+- **Unconditional Window Creation**: Resolved AppleScript execution error `-1728` (`current session of missing value can't be read`) on cold starts. When iTerm2 is first launched, evaluating `current window` immediately was returning `missing value` because the default startup window hadn't finished registering. Now, we unconditionally run `create window with default profile` to guarantee a valid window object is returned immediately, and if iTerm2 was cold-started (`if not wasRunning`), we wait `delay 0.5` and cleanly close the redundant default window (`close window 2`) inside a `try` block.
+
 ## [v2.0.0-m30.50] - 2026-07-29
 
 ### Docs (Real Workforce Terminals Documentation)

@@ -214,12 +214,13 @@ export class PhysicalTerminalLauncher {
       set wasRunning to application "iTerm" is running
       tell application "iTerm"
         activate
+        set targetWindow to (create window with default profile)
         if not wasRunning then
-          set targetWindow to current window
-        else
-          set targetWindow to (create window with default profile)
+          delay 0.5
+          try
+            close window 2
+          end try
         end if
-        delay 0.5
         tell targetWindow
           set mainSession to current session
           tell mainSession
