@@ -200,17 +200,21 @@ export class PhysicalTerminalLauncher {
         end tell
       `;
     }).join('\n');
-
     return `
+      set wasRunning to application "iTerm" is running
       tell application "iTerm"
         activate
-        create window with default profile
-        tell current window
-          tell current session
+        if not wasRunning then
+          set targetWindow to current window
+        else
+          set targetWindow to (create window with default profile)
+        end if
+        tell targetWindow
+          set mainSession to current session
+          tell mainSession
             set name to "${tabTitle}"
             set background color to ${darkBackground}
             write text "${toLiteral(banner)}"
-            set mainSession to current session
           end tell
           ${workerBlocks}
         end tell

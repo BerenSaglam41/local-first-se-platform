@@ -6,6 +6,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 
+## [v2.0.0-m30.41] - 2026-07-29
+
+### Fixed (iTerm2 AppleScript Session Scope & Cold-Start Redundant Window Creation)
+- **Session Scope Nesting**: Resolved AppleScript execution error `-1728` (`Can't get current session of current session of current window`) by moving `set mainSession to current session` outside of the nested `tell current session` block. In AppleScript, declaring it inside the block caused the compiler to recursively resolve `current session` context incorrectly.
+- **Double Window Prevention**: Added active state checking (`application "iTerm" is running`) prior to launching iTerm. If the application is cold-started, it automatically opens a default window, which we now reuse. If it is already running, we create a new window to keep SE-OS workspaces isolated, preventing duplicate blank windows on cold starts.
+
 ## [v2.0.0-m30.40] - 2026-07-29
 
 ### Changed (iTerm2 Split Pane Layout Configuration)
