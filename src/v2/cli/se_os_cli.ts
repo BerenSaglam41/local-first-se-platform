@@ -843,7 +843,10 @@ export class SeOsCli {
 
   async shutdown(): Promise<void> {
     console.log(`[SE-OS Kernel] Initiating workforce shutdown...`);
-    await PhysicalTerminalLauncher.closeAll().catch(() => {});
+    const preserve = (this.kernel as any).preserveTerminalsOnExit;
+    if (!preserve) {
+      await PhysicalTerminalLauncher.closeAll().catch(() => {});
+    }
     await this.kernel.shutdown();
     console.log(`✔ Company workforce shutdown complete.`);
   }

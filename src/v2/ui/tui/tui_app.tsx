@@ -422,9 +422,17 @@ export const TuiApp: React.FC<TuiAppProps> = ({ telemetryAggregator, kernel, onE
         const terminalLog = kernel.getWorkerTerminalLog();
         const result = await PhysicalTerminalLauncher.launchAll({ workers, terminalLog });
         if (result.success) {
+          setTimeout(() => {
+            (kernel as any).preserveTerminalsOnExit = true;
+            if (onExit) {
+              void Promise.resolve(onExit()).finally(() => exit());
+            } else {
+              exit();
+            }
+          }, 1500);
           return {
             success: true,
-            summary: `✔ Masaüstünüzde ${result.count} adet fiziksel canlı OS terminal penceresi açıldı! (Alice, Bob, Charlie, Diana, Eve pencerelerinden canlı süreci izleyebilirsiniz)`,
+            summary: `✔ SE-OS CEO Chat, yeni açılan iTerm2 penceresinin üst paneline aktarılıyor! Bu oturum 1.5 saniye içinde kapatılacak...`,
             sender: 'SYSTEM',
           };
         } else {

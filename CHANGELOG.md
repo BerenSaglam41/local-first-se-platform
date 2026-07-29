@@ -6,6 +6,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 
+## [v2.0.0-m30.46] - 2026-07-29
+
+### Added (Interactive CEO TUI Takeover in iTerm2 Top Pane)
+- **TUI Relocation & Takeover**: Replaced the static header banner in the top iTerm2 pane with the actual interactive SE-OS CEO TUI dashboard (`node dist/v2/cli/bin.js tui`).
+- **Seamless Session Handover**: When `/terminals` is run in the TUI, it spawns the new split window, boots the new TUI inside the top pane, sets a `preserveTerminalsOnExit` flag on the kernel, and cleanly exits the old TUI session in the host terminal without closing the newly created iTerm2 window, giving the user a seamless and functional workspace transition.
+
 ## [v2.0.0-m30.45] - 2026-07-29
 
 ### Changed (iTerm2 Profile Background Inheritance & Robust Log Tailing)
