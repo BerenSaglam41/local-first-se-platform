@@ -130,6 +130,9 @@ export class PhysicalTerminalLauncher {
       };
     }
 
+    // Close any existing windows first to prevent iTerm2 from restoring stale/stuck sessions!
+    await PhysicalTerminalLauncher.closeAll().catch(() => {});
+
     const sessionId = `seos${Date.now()}`;
     const appleScript = PhysicalTerminalLauncher.buildItermSplitPaneScript(workers, terminalLog, sessionId);
 
@@ -202,11 +205,11 @@ export class PhysicalTerminalLauncher {
       const shellCommand = PhysicalTerminalLauncher.buildWorkerShellCommand(w, terminalLog);
       return `
         tell ${varName}
+          write text (character id 3) without newline
           write text "${toLiteral(shellCommand)}"
         end tell
       `;
     }).join('\n');
-
     return `
       set wasRunning to application "iTerm" is running
       tell application "iTerm"
@@ -228,10 +231,9 @@ export class PhysicalTerminalLauncher {
           delay 0.5
           
           tell mainSession
+            write text (character id 3) without newline
             write text "${toLiteral(banner)}"
           end tell
-          
-          ${writeBlocks}
         end tell
       end tell
     `;

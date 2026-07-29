@@ -6,6 +6,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 
+## [v2.0.0-m30.48] - 2026-07-29
+
+### Fixed (iTerm2 Window Cleanup & Restored Session Prompt Clearance)
+- **Window Cleanup on Start**: Fixed the issue where running `/terminals` would fail to close the old window (because the window session title had been changed from `SE-OS-seos` to `node`), leaving multiple redundant windows cluttering the desktop. Now, `PhysicalTerminalLauncher.launchItermTerminals` explicitly calls `closeAll()` *before* creating the new window to clean up the desktop completely.
+- **Ctrl+C Prompt Clearance**: Addressed iTerm2's "System Window Restoration" feature which restores old, half-typed, or garbled prompt inputs (such as stuck `command quote>` prompts) in newly created split panes. Now, before writing any command to a pane, the AppleScript writes `character id 3` (Ctrl+C) without a newline to cleanly cancel any active prompt, ensuring the subsequent `tail -F` runs successfully.
+
 ## [v2.0.0-m30.47] - 2026-07-29
 
 ### Added (TUI State Preservation on Takeover & iTerm Window Control)
