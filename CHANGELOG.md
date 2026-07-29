@@ -6,6 +6,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 
+## [v2.0.0-m30.43] - 2026-07-29
+
+### Added (Alternate Screen Buffer Mode for TUI Exits)
+- **Alternate Screen Buffer Entegrasyonu**: Added alternate screen buffer toggles (`\x1b[?1049h` on start, `\x1b[?1049l` on exit) inside `tuiLaunch()` of `se_os_cli.ts`. This runs the React Ink interface in full-screen mode and cleanly restores the terminal's previous scrollback view when the user quits via `\q` or Ctrl+C, preventing residual interface rendering artifacts (borders, inputs, status lines) from cluttering the host terminal screen.
+
 ## [v2.0.0-m30.42] - 2026-07-29
 
 ### Fixed (iTerm2 AppleScript Command Delivery Timing & Shell Initialization)

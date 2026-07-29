@@ -1,3 +1,4 @@
+import * as fs from 'fs';
 import { Kernel } from '../kernel/kernel.js';
 import { ExecutionProfileName } from '../contracts/iexecution_policy.js';
 import {
@@ -46,8 +47,23 @@ export class SeOsCli {
       console.log(`✔ SE-OS TUI rendered successfully. (Non-interactive subshell TTY check complete)`);
       return;
     }
-    const app = render(React.createElement(TuiApp, { telemetryAggregator, kernel: this.kernel, onExit: () => this.shutdown() }));
-    await app.waitUntilExit();
+
+    // Enter alternate screen buffer to run in full-screen mode
+    process.stdout.write('\x1b[?1049h');
+    const cleanup = () => {
+      try {
+        fs.writeSync(1, '\x1b[?1049l');
+      } catch {}
+    };
+    process.on('exit', cleanup);
+
+    try {
+      const app = render(React.createElement(TuiApp, { telemetryAggregator, kernel: this.kernel, onExit: () => this.shutdown() }));
+      await app.waitUntilExit();
+    } finally {
+      process.off('exit', cleanup);
+      cleanup();
+    }
   }
 
   async status(): Promise<void> {
