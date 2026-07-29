@@ -6,6 +6,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 
+## [v2.0.0-m30.39] - 2026-07-29
+
+### Fixed (iTerm2 AppleScript Dictionary Target Resolution)
+- **Application Target Name**: Corrected the AppleScript application reference name from `"iTerm2"` to `"iTerm"`. Although the bundle and process are named `iTerm2`, Launch Services and the AppleScript scripting dictionary register under `"iTerm"`. Referencing `"iTerm2"` was preventing compiler dictionary resolution and causing compile-time syntax errors (`-2741 expected end of line... found class name`).
+
 ## [v2.0.0-m30.38] - 2026-07-29
 
 ### Fixed (iTerm2 Cold-Start Dictionary Initialization Race)

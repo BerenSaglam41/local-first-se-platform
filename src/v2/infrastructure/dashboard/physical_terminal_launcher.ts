@@ -86,7 +86,7 @@ export class PhysicalTerminalLauncher {
    *  permission per target application. */
   private static primeItermAutomationPermission(): Promise<{ granted: boolean; deniedBefore: boolean }> {
     const { promise, resolve } = Promise.withResolvers<{ granted: boolean; deniedBefore: boolean }>();
-    const child = spawn('osascript', ['-e', 'tell application "iTerm2" to return name'], { stdio: 'pipe' });
+    const child = spawn('osascript', ['-e', 'tell application "iTerm" to return name'], { stdio: 'pipe' });
     let stderr = '';
     child.stderr?.on('data', (chunk) => { stderr += chunk.toString(); });
     child.on('close', (code) => {
@@ -153,8 +153,8 @@ export class PhysicalTerminalLauncher {
       }
       lastError = stderr.trim() || `osascript exit code ${code}`;
       if (attempt < maxAttempts && isDictionaryNotReadyYet(stderr)) {
-        // Run a simple launch command to trigger iTerm2 startup and dictionary loading
-        await PhysicalTerminalLauncher.runOsascript('tell application "iTerm2" to launch');
+        // Run a simple launch command to trigger iTerm startup and dictionary loading
+        await PhysicalTerminalLauncher.runOsascript('tell application "iTerm" to launch');
         await PhysicalTerminalLauncher.sleep(attempt * 1000);
         continue;
       }
@@ -203,7 +203,7 @@ export class PhysicalTerminalLauncher {
     }).join('\n');
 
     return `
-      tell application "iTerm2"
+      tell application "iTerm"
         activate
         create window with default profile
         tell current window
@@ -449,9 +449,8 @@ export class PhysicalTerminalLauncher {
             end try
           end repeat
         end tell
-        if application "iTerm2" is running then
-          tell application "iTerm2"
-            repeat with w in (every window)
+        if application "iTerm" is running then
+          tell application "iTerm"
               try
                 if (name of current session of w contains "SE-OS-seos") then
                   close w
