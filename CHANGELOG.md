@@ -6,6 +6,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 
+## [v2.0.0-m30.50] - 2026-07-29
+
+### Docs (Real Workforce Terminals Documentation)
+- **README Documentation**: Updated `README.md` to explicitly document the `/terminals` command, detailing the 1-to-1 connection between the 5 physical terminal panes and the real employees (Alice, Bob, Charlie, Diana, Eve). Described how they stream what the workers are thinking, receiving, and executing in real-time via `tail -F` on their real log files.
+
 ## [v2.0.0-m30.49] - 2026-07-29
 
 ### Fixed (iTerm2 AppleScript Template Variable Omission)

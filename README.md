@@ -29,6 +29,19 @@ research/devops. The primary dashboard keeps provider logs out of the CEO view
 and shows one concise workforce output panel with only task status and short
 progress text.
 
+### Real Workforce Terminals (/terminals)
+
+SE-OS allows running the interactive CEO chat in full synchronization with the real workforce processes. Typing `/terminals` in the input bar will split the current iTerm2 window into:
+
+  - **Top Half**: The active, interactive CEO Chat Console where you can type goals and communicate with the workforce.
+  - **Bottom Half**: 5 side-by-side vertical columns, each permanently mapped to one of the 5 real workforce employees:
+    - **Column 1: Alice** (`emp-alice.log`) — Architecture & Planning
+    - **Column 2: Bob** (`emp-bob.log`) — Backend Implementation & Database
+    - **Column 3: Charlie** (`emp-charlie.log`) — QA & Security/Reliability
+    - **Column 4: Diana** (`emp-diana.log`) — Frontend/UX & Documentation
+    - **Column 5: Eve** (`emp-eve.log`) — DevOps & Release Verification
+
+Each bottom pane runs `tail -F` on the employee's dedicated log file. When they are assigned a task, their pane will display exactly what they are thinking, the prompts they receive, and their live execution outputs in real-time, visualizing the complete collaborative workflow.
 ---
 
 ## 🏗 System Architecture Diagram
