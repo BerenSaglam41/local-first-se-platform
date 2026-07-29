@@ -194,6 +194,7 @@ export class PhysicalTerminalLauncher {
         tell ${prevVar}
           set ${varName} to (${splitCall})
         end tell
+        delay 0.2
         tell ${varName}
           set background color to ${darkBackground}
           write text "${toLiteral(shellCommand)}"
@@ -209,11 +210,13 @@ export class PhysicalTerminalLauncher {
         else
           set targetWindow to (create window with default profile)
         end if
+        delay 0.5
         tell targetWindow
           set mainSession to current session
           tell mainSession
             set name to "${tabTitle}"
             set background color to ${darkBackground}
+            delay 0.3
             write text "${toLiteral(banner)}"
           end tell
           ${workerBlocks}

@@ -6,6 +6,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 
+## [v2.0.0-m30.42] - 2026-07-29
+
+### Fixed (iTerm2 AppleScript Command Delivery Timing & Shell Initialization)
+- **Command Delivery Delays**: Fixed the issue where iTerm2 command executions (`write text`) were being swallowed or truncated (e.g. typing `lear` instead of `clear` in the CEO pane, and leaving worker panes completely blank) due to sending input while the target shell/pane was still cold-starting. Introduced `delay 0.5` after window setup, `delay 0.3` before main session execution, and `delay 0.2` after each split to guarantee that shell startup is complete before text is sent.
+
 ## [v2.0.0-m30.41] - 2026-07-29
 
 ### Fixed (iTerm2 AppleScript Session Scope & Cold-Start Redundant Window Creation)
