@@ -18,6 +18,16 @@ import { estimateTokenUsage, extractProviderText, parseProviderTokenUsage } from
 /** Injectable so callers (and tests) can replace the real OS process spawn with a fake one. */
 export type ClaudeProcessSpawner = CliProcessSpawner;
 
+/** Real fields from `claude auth status`'s own JSON output — never invented, never a rate-limit
+ *  percentage (the CLI doesn't expose one; see /usage command). */
+export interface ClaudeAccountInfo {
+  loggedIn: boolean;
+  email?: string;
+  orgName?: string;
+  subscriptionType?: string;
+  authMethod?: string;
+}
+
 // See ReasoningCoordinator/MissionExecutionOrchestrator (M29.1 Fix #3): real measured Claude Code CLI
 // latency for a complex prompt was ~125s. This plugin-level default only applies when a caller
 // invokes execute() directly without going through ReasoningCoordinator (which now always passes
@@ -37,7 +47,7 @@ export class ClaudeCodeRuntimePlugin extends EventEmitter implements IRuntimePlu
   private detectionResult: ClaudeCliDetectionResult = { available: false };
   private isInitialized = false;
   private spawner: ClaudeProcessSpawner;
-  private authenticationCache?: { status: RuntimeAuthenticationStatus; detail?: string; checkedAt: number };
+  private authenticationCache?: { status: RuntimeAuthenticationStatus; detail?: string; checkedAt: number; accountInfo?: ClaudeAccountInfo };
 
   private manifest: RuntimePluginManifest = {
     id: 'plugin-claude-code',
@@ -88,7 +98,17 @@ export class ClaudeCodeRuntimePlugin extends EventEmitter implements IRuntimePlu
   }
 
   async execute(taskPayload: Record<string, any>): Promise<Record<string, any>> {
-    const prompt = taskPayload.prompt || taskPayload.title || 'Claude Execution Task';
+    // Same fix as cli_runtime_plugin.ts (M30.22) — this bespoke Claude plugin had its own,
+    // separate copy of the bug: it never looked at taskPayload.context at all, so a caller that
+    // sets context.systemPrompt (the CEO chat flow) had its real prompt/goal silently discarded —
+    // Claude only ever received request.goal, which the chat flow keeps as a short spinner/
+    // telemetry title (e.g. "Alice ile konuşuluyor... (\"...\")"), never the user's actual message.
+    // Verified live: Alice's replies were visibly confused by literally receiving that spinner
+    // text as her entire prompt. context.userMessage (falling back to prompt/title when unset, so
+    // task-execution callers that never set it are unaffected) carries the real content.
+    const systemPrompt = taskPayload.context?.systemPrompt;
+    const basePrompt = taskPayload.context?.userMessage || taskPayload.prompt || taskPayload.title || 'Claude Execution Task';
+    const prompt = systemPrompt ? `${systemPrompt}\n\n${basePrompt}` : basePrompt;
     const workerId = taskPayload.workerId || 'unknown-worker';
     const timeoutMs =
       typeof taskPayload.timeoutMs === 'number' ? taskPayload.timeoutMs : DEFAULT_EXECUTION_TIMEOUT_MS;
@@ -218,16 +238,40 @@ export class ClaudeCodeRuntimePlugin extends EventEmitter implements IRuntimePlu
       });
       const output = `${result.stdout || ''}\n${result.stderr || ''}`;
       let loggedIn = false;
-      try { loggedIn = !!JSON.parse(result.stdout || '{}').loggedIn; } catch { loggedIn = /logged\s*in|authenticated|signed\s*in/i.test(output); }
+      let accountInfo: ClaudeAccountInfo | undefined;
+      try {
+        const parsed = JSON.parse(result.stdout || '{}');
+        loggedIn = !!parsed.loggedIn;
+        accountInfo = {
+          loggedIn,
+          email: parsed.email,
+          orgName: parsed.orgName,
+          subscriptionType: parsed.subscriptionType,
+          authMethod: parsed.authMethod,
+        };
+      } catch {
+        loggedIn = /logged\s*in|authenticated|signed\s*in/i.test(output);
+      }
+      // Prefer a real human-readable summary from the parsed JSON over the first raw line (which,
+      // for pretty-printed JSON output, is just "{" and tells the user nothing).
+      const detail = accountInfo?.email
+        ? `${accountInfo.email}${accountInfo.subscriptionType ? ` · ${accountInfo.subscriptionType}` : ''}`
+        : output.trim().split('\n')[0]?.slice(0, 160);
       this.authenticationCache = {
         status: result.error ? 'UNKNOWN' : loggedIn ? 'AUTHENTICATED' : 'NOT_AUTHENTICATED',
-        detail: output.trim().split('\n')[0]?.slice(0, 160), checkedAt: now,
+        detail, checkedAt: now, accountInfo,
       };
       return this.authenticationCache;
     } catch (error: any) {
       this.authenticationCache = { status: 'UNKNOWN', detail: error?.message || 'Could not inspect Claude login state', checkedAt: now };
       return this.authenticationCache;
     }
+  }
+
+  /** Real account fields from the CLI's own auth status JSON — undefined until a status check
+   *  has actually run at least once (call authenticationStatus() first, e.g. via ProviderRegistry). */
+  getAccountInfo(): ClaudeAccountInfo | undefined {
+    return this.authenticationCache?.accountInfo;
   }
 
   private emitEvent(eventType: string, aggregateId: string, payload: any): void {

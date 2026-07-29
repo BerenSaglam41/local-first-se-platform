@@ -21,13 +21,21 @@ import { SimpleTerminalDashboard } from './components/SimpleTerminalDashboard.js
 import { ProjectWizard } from './components/ProjectWizard.js';
 import { ProjectSelector } from './components/ProjectSelector.js';
 import { Kernel } from '../../kernel/kernel.js';
-import { openPath } from './safe_process.js';
+import { openPath, spawnDetached } from './safe_process.js';
 import { PhysicalTerminalLauncher } from '../../infrastructure/dashboard/physical_terminal_launcher.js';
+import { findLatestCodexRateLimit } from '../../application/telemetry/codex_rate_limit_reader.js';
+import { aggregateClaudeTranscriptUsage } from '../../application/telemetry/claude_transcript_usage.js';
+import { fetchClaudeUsageSummary } from '../../application/telemetry/claude_usage_api.js';
+import { findAntigravityQuotaStatus } from '../../application/telemetry/antigravity_quota_reader.js';
+import { fetchAntigravityQuotaSummary } from '../../application/telemetry/antigravity_quota_api.js';
+import { UsagePanelData } from './components/UsagePanel.js';
 
 interface TuiAppProps {
   telemetryAggregator: TelemetryAggregator;
   kernel?: Kernel;
-  onExit?: () => void;
+  /** Real async shutdown work (closes physical terminal windows, tears down the kernel) — every
+   *  caller must await it before triggering Ink's exit(), see SimpleTerminalDashboard's onExit doc. */
+  onExit?: () => void | Promise<void>;
 }
 
 function thisDocumentsProjectPath(goal: string): string {
@@ -103,8 +111,10 @@ export const TuiApp: React.FC<TuiAppProps> = ({ telemetryAggregator, kernel, onE
     }
 
     if (char === 'q' && currentScreen !== 'NEW_PROJECT_PROMPT' && activeTab !== 'CHAT') {
-      if (onExit) onExit();
-      exit();
+      // Await real shutdown work (closes physical terminal windows) before exit() lets the
+      // process wind down — same fix as SimpleTerminalDashboard's Ctrl+C/quit handlers.
+      if (onExit) void Promise.resolve(onExit()).finally(() => exit());
+      else exit();
     }
   });
 
@@ -113,7 +123,7 @@ export const TuiApp: React.FC<TuiAppProps> = ({ telemetryAggregator, kernel, onE
     setCurrentScreen(screen);
   };
 
-  const handleChatGoal = async (chatPrompt: string): Promise<ChatSubmitResult> => {
+  const handleChatGoal = async (chatPrompt: string, recentHistory?: Array<{ sender: string; text: string }>): Promise<ChatSubmitResult> => {
     telemetryAggregator.logMessage('INFO', `Chat request received: "${chatPrompt}"`);
     if (!kernel) {
       return { success: false, summary: 'Kernel not available.', sender: 'SYSTEM' };
@@ -167,32 +177,54 @@ export const TuiApp: React.FC<TuiAppProps> = ({ telemetryAggregator, kernel, onE
         };
       }
 
+      // No auto-opened browser URL for ANY provider here — see antigravity's earlier fix
+      // (M30.31): this installation's real accounts are logged in via OAuth (verified: Claude's
+      // `authMethod: "claude.ai"`, Codex's `codex login status` → "Logged in using ChatGPT"), not
+      // an API key. Auto-opening console.anthropic.com/settings/keys or
+      // platform.openai.com/api-keys sends the user to a *different product* (a separate,
+      // credit-card-billed API-console account, unrelated to their existing claude.ai/ChatGPT
+      // subscription) — that's real, confusing, "why doesn't this log me in" behavior, the exact
+      // same bug class already fixed for Antigravity. Each real CLI's own login command already
+      // opens the *correct* browser flow itself; SE-OS guessing a URL can only get it wrong for
+      // whichever auth mode the user isn't currently using.
+      // These are supplementary details ONLY — never "go type this yourself" instructions. The
+      // actual login command is spawned automatically below (spawnDetached), so telling the user
+      // to also run it manually would be confusing/contradictory ("bu islemleri bana yaptirsin,
+      // sanki baska biyerde yapmisim gibi" — the user wants this hands-off, not a copy-paste step).
       const guides: Record<string, string> = {
-        claude: `🔐 Claude Code Hesap Bağlama:\n1. Terminalde 'claude login' çalıştırın veya ANTHROPIC_API_KEY tanımlayın.\n2. Profil konumu: ~/.claude/credentials.json\n3. Test etmek için: '/worker Alice claude'`,
-        codex: `🔐 Codex CLI (OpenAI) Hesap Bağlama:\n1. Terminalde 'codex login' çalıştırın veya OPENAI_API_KEY tanımlayın.\n2. Profil konumu: ~/.codex/auth.json\n3. Test etmek için: '/worker Bob codex'`,
-        antigravity: `🔐 Antigravity AI Engine Hesap Bağlama:\n1. Terminalde 'agy auth login' çalıştırın veya AGY_PATH tanımlayın.\n2. Profil konumu: ~/.gemini/antigravity-cli/settings.json\n3. Test etmek için: '/worker Charlie antigravity'`,
+        claude: `Ayrı bir API-console hesabı kullanmak isterseniz ANTHROPIC_API_KEY ortam değişkenini tanımlayabilirsiniz (console.anthropic.com — farklı, ayrı faturalanan bir hesap).\nProfil konumu: ~/.claude/.credentials.json\nTest etmek için: '/worker Alice claude'`,
+        codex: `Ayrı bir API-console hesabı kullanmak isterseniz OPENAI_API_KEY ortam değişkenini tanımlayabilirsiniz (platform.openai.com — farklı, ayrı faturalanan bir hesap).\nProfil konumu: ~/.codex/auth.json\nTest etmek için: '/worker Bob codex'`,
+        antigravity: `Profil konumu: ~/.gemini/antigravity-cli/antigravity-oauth-token\nTest etmek için: '/worker Charlie antigravity'`,
       };
 
-      const loginUrls: Record<string, string> = {
-        claude: 'https://console.anthropic.com/settings/keys',
-        codex: 'https://platform.openai.com/api-keys',
-        antigravity: 'https://aistudio.google.com/app/apikey',
+      // Actually runs the real login command instead of only printing instructions — this is
+      // what "selecting a provider should really do something" means concretely: each of these
+      // is the CLI's own verified real command (claude auth login / codex login), which opens
+      // its own correct browser OAuth flow. agy has no login subcommand (verified via --help),
+      // so `agy models` (a lightweight, real, read-only command) is run instead — it triggers
+      // agy's own interactive Google sign-in if not yet authenticated, and is harmless (just
+      // lists models) if already logged in.
+      const loginCommands: Record<string, { command: string; args: string[]; describesBrowser: string }> = {
+        claude: { command: 'claude', args: ['auth', 'login'], describesBrowser: 'claude.ai hesabınızla' },
+        codex: { command: 'codex', args: ['login'], describesBrowser: 'ChatGPT hesabınızla' },
+        antigravity: { command: 'agy', args: ['models'], describesBrowser: 'Google hesabınızla' },
       };
 
       const key = Object.keys(guides).find((k) => providerArg.includes(k)) || providerArg;
-      const url = loginUrls[key];
-      if (url) {
+      const guide = guides[key] || `Bilinmeyen sağlayıcı: ${providerArg}. Kullanılabilir: claude, codex, antigravity`;
+
+      let actionMsg = '';
+      const loginCmd = loginCommands[key];
+      if (loginCmd) {
         try {
-          const command = process.platform === 'darwin' ? 'open' : 'explorer';
-          openPath(command, url);
-        } catch {
-          // Ignore browser open errors
+          spawnDetached(loginCmd.command, loginCmd.args);
+          actionMsg = `▶ '${loginCmd.command} ${loginCmd.args.join(' ')}' otomatik başlatıldı — ${loginCmd.describesBrowser} tarayıcı üzerinden giriş isteyecek (zaten giriş yapılmışsa sadece durumu doğrular, siz bir şey yapmanıza gerek yok).\n\n`;
+        } catch (err: any) {
+          actionMsg = `⚠ '${loginCmd.command} ${loginCmd.args.join(' ')}' çalıştırılamadı: ${err?.message || 'bilinmeyen hata'} — CLI kurulu olmayabilir.\n\n`;
         }
       }
 
-      const guide = guides[key] || `Bilinmeyen sağlayıcı: ${providerArg}. Kullanılabilir: claude, codex, antigravity`;
-      const redirectMsg = url ? `🌐 Tarayıcınız açılıyor (${url})... Lütfen açılan web sayfasında hesabınızla giriş yapın ve API anahtarınızı doğrulayın.\n\n` : '';
-      return { success: true, summary: `${redirectMsg}${guide}`, sender: 'SYSTEM' };
+      return { success: true, summary: `${actionMsg}${guide}`, sender: 'SYSTEM' };
     }
 
     if (/^\/(help|yardim)/i.test(lowerPrompt)) {
@@ -203,12 +235,183 @@ export const TuiApp: React.FC<TuiAppProps> = ({ telemetryAggregator, kernel, onE
       };
     }
 
-    if (/^\/(status|durum)/i.test(lowerPrompt)) {
-      const activeWorkers = kernel.getWorkerStore().list();
-      const statusList = activeWorkers.map((w) => `${w.name} (${w.role}): ${w.assignedProviderId || 'unassigned'}`).join('\n• ');
+    if (/^\/(usage|kullanim|kullanım)/i.test(lowerPrompt)) {
+      const registry = kernel.getProviderRegistry();
+      const providers = registry.listProviders();
+      const accountLines = providers.map((p) => {
+        const account = registry.getAccountInfo(p.id);
+        const authBadge = p.authentication === 'AUTHENTICATED' ? '🟢' : p.authentication === 'NOT_AUTHENTICATED' ? '⚪️' : '❔';
+        const accountText = account?.email
+          ? `${account.email}${account.subscriptionType ? ` · ${account.subscriptionType}` : ''}${account.orgName ? ` · ${account.orgName}` : ''}`
+          : p.authenticationDetail || (p.installed ? 'hesap bilgisi bu CLI tarafından sunulmuyor' : 'kurulu değil');
+        return `${authBadge} ${p.name}: ${accountText}`;
+      }).join('\n');
+
+      // Real, local, credential-free readings — Codex writes its own server-reported rate-limit
+      // percentages into its session logs; Claude's transcripts carry real token usage but no
+      // limit %, since Anthropic doesn't publish per-plan numeric caps to compute one from.
+      const formatResetUnixSeconds = (unixSeconds?: number) =>
+        unixSeconds ? new Date(unixSeconds * 1000).toLocaleString('tr-TR') : 'bilinmiyor';
+      // Codex's own "primary"/"secondary" labels don't map to fixed durations (a live reading can
+      // report primary as a 7-day window with no secondary present at all) — derive the human
+      // label from the real windowMinutes value every time instead of assuming primary=hours.
+      const formatWindowLabel = (minutes?: number) => {
+        if (!minutes) return 'pencere';
+        const hours = minutes / 60;
+        return hours < 48 ? `${Math.round(hours)} saatlik pencere` : `${Math.round(hours / 24)} günlük pencere`;
+      };
+
+      const codexRateLimit = findLatestCodexRateLimit();
+      const codexLines = codexRateLimit
+        ? [
+            `📟 Codex CLI kalan kota (${codexRateLimit.planType || 'plan bilinmiyor'}, ${new Date(codexRateLimit.observedAt || Date.now()).toLocaleString('tr-TR')} itibarıyla):`,
+            codexRateLimit.primary
+              ? `  · ${formatWindowLabel(codexRateLimit.primary.windowMinutes)}: %${(100 - codexRateLimit.primary.usedPercent).toFixed(1)} kaldı (sıfırlanma: ${formatResetUnixSeconds(codexRateLimit.primary.resetsAt)})`
+              : undefined,
+            codexRateLimit.secondary
+              ? `  · ${formatWindowLabel(codexRateLimit.secondary.windowMinutes)}: %${(100 - codexRateLimit.secondary.usedPercent).toFixed(1)} kaldı (sıfırlanma: ${formatResetUnixSeconds(codexRateLimit.secondary.resetsAt)})`
+              : undefined,
+          ].filter(Boolean).join('\n')
+        : '📟 Codex CLI: yerel session logunda henüz bir rate-limit kaydı bulunamadı (en az bir gerçek Codex çağrısı yapılmış olması gerekir).';
+
+      const claude5h = aggregateClaudeTranscriptUsage(5 * 60 * 60 * 1000, 'son 5 saat');
+      const claude7d = aggregateClaudeTranscriptUsage(7 * 24 * 60 * 60 * 1000, 'son 7 gün');
+      // Real percent, straight from Anthropic's own account usage endpoint (ported from OMP's
+      // real claude.ts — see claude_usage_api.ts) — NOT an estimate based on an assumed typical
+      // plan limit. Could not be verified end-to-end in this dev session (the harness blocks
+      // reading anything under ~/.claude, the one directory this exact class of read succeeded
+      // for Codex/Antigravity but is blocked for). Falls back to real-token-counts-only (no
+      // percentage at all) if the live call fails, same honesty convention as everywhere else.
+      const claudeUsage = await fetchClaudeUsageSummary().catch(() => undefined);
+      const claudeLines = claude5h && claude7d
+        ? [
+            `🧠 Claude Code gerçek kullanım (bu makinedeki tüm projeler, transkript dosyalarından):`,
+            `  · ${claude5h.windowLabel}: ${claude5h.messageCount} yanıt · ↑${claude5h.inputTokens} girdi · ↓${claude5h.outputTokens} çıktı · ⇄${claude5h.cacheReadTokens + claude5h.cacheCreationTokens} önbellek`,
+            `  · ${claude7d.windowLabel}: ${claude7d.messageCount} yanıt · ↑${claude7d.inputTokens} girdi · ↓${claude7d.outputTokens} çıktı · ⇄${claude7d.cacheReadTokens + claude7d.cacheCreationTokens} önbellek`,
+            claudeUsage
+              ? `  (Gerçek kalan kota: aşağıdaki bar'a bakın — Anthropic'in kendi hesap API'sinden.)`
+              : `  (Not: Anthropic plan başına ham token tavanını yayınlamıyor — bu yüzden burada bir "%kullanılan limit" hesaplamıyoruz, sadece gerçek kullanım.)`,
+          ].join('\n')
+        : '🧠 Claude Code: yerel transkript dizini (~/.claude/projects) bu makinede bulunamadı.';
+
+      // Real quota straight from Google's Code Assist backend — the same call `agy` itself makes
+      // (loadCodeAssist → retrieveUserQuotaSummary), ported from the real, published `agy-usage`
+      // package. Falls back to the log-based confirmed-exhausted-or-unknown reading
+      // (antigravity_quota_reader.ts) only if the live API call fails (offline, token refresh
+      // blocked, etc.) — never fabricates a percentage in between.
+      const antigravitySummary = await fetchAntigravityQuotaSummary().catch(() => undefined);
+      // Carries the *group* name alongside each bucket — the same generic "Weekly Limit"/"Five
+      // Hour Limit" bucket name repeats once per model group (e.g. Gemini 3 Pro vs. Flash), so
+      // without the group name two real, different quotas render as confusing identical-looking
+      // duplicate rows.
+      const antigravityBuckets = antigravitySummary?.groups.flatMap((g) =>
+        g.buckets.filter((b) => !b.disabled && b.remainingFraction !== undefined).map((b) => ({ ...b, groupName: g.displayName }))
+      ) || [];
+      const antigravityQuota = antigravitySummary ? undefined : findAntigravityQuotaStatus();
+      const antigravityLine = antigravitySummary
+        ? antigravityBuckets.length > 0
+          ? `🌌 Antigravity (${antigravitySummary.plan || 'plan bilinmiyor'}):\n${antigravityBuckets.map((b) => `  · ${b.groupName} — ${b.displayName}${b.window ? ` (${b.window})` : ''}: %${(100 - (b.remainingFraction! * 100)).toFixed(1)} kaldı${b.resetTime ? ` (sıfırlanma: ${new Date(b.resetTime).toLocaleString('tr-TR')})` : ''}`).join('\n')}`
+          : '🌌 Antigravity: gerçek kota API\'sinden yanıt alındı ama kullanılabilir bucket bulunamadı.'
+        : antigravityQuota
+          ? `🌌 Antigravity: kota tükenmiş görünüyor (son gerçek 429 kaydına göre), sıfırlanma: ${new Date(antigravityQuota.resetsAt).toLocaleString('tr-TR')}`
+          : '🌌 Antigravity: gerçek kota API\'sine ulaşılamadı ve son loglarda kota tükenme kaydı yok — kalan yüzde bilinmiyor.';
+
+      const usage = snapshot.usage;
+      const sessionUsageText = usage.source === 'UNAVAILABLE'
+        ? 'Bu SE-OS oturumunda henüz ölçülmüş token kullanımı yok.'
+        : `↑${usage.inputTokens} girdi · ↓${usage.outputTokens} çıktı${usage.cachedInputTokens ? ` · ⇄${usage.cachedInputTokens} önbellek` : ''} · toplam ${usage.totalTokens} token · ~$${usage.estimatedCostUSD.toFixed(4)}${usage.source !== 'PROVIDER' ? ' (tahmini)' : ''}`;
+
+      const usagePanel: UsagePanelData = {
+        accounts: providers.map((p) => {
+          const account = registry.getAccountInfo(p.id);
+          const authBadge = p.authentication === 'AUTHENTICATED' ? '🟢' : p.authentication === 'NOT_AUTHENTICATED' ? '⚪️' : '❔';
+          const accountText = account?.email
+            ? `${account.email}${account.subscriptionType ? ` · ${account.subscriptionType}` : ''}${account.orgName ? ` · ${account.orgName}` : ''}`
+            : p.authenticationDetail || (p.installed ? 'hesap bilgisi bu CLI tarafından sunulmuyor' : 'kurulu değil');
+          return { authBadge, providerName: p.name, accountText };
+        }),
+        percentBars: [
+          // Only rendered when the real Anthropic usage API actually returned a value — no row
+          // at all otherwise (the claudeActivity token-composition bars below still show real
+          // usage regardless; this is purely additive when the live percent is available).
+          ...(claudeUsage?.fiveHour
+            ? [{
+                label: 'Claude Code · 5 saatlik pencere',
+                usedPercent: claudeUsage.fiveHour.utilizationPercent,
+                detail: claudeUsage.fiveHour.resetsAt ? `sıfırlanma: ${new Date(claudeUsage.fiveHour.resetsAt).toLocaleString('tr-TR')}` : 'Anthropic hesap API\'sinden',
+              }]
+            : []),
+          ...(claudeUsage?.sevenDay
+            ? [{
+                label: 'Claude Code · 7 günlük pencere',
+                usedPercent: claudeUsage.sevenDay.utilizationPercent,
+                detail: claudeUsage.sevenDay.resetsAt ? `sıfırlanma: ${new Date(claudeUsage.sevenDay.resetsAt).toLocaleString('tr-TR')}` : 'Anthropic hesap API\'sinden',
+              }]
+            : []),
+          ...(codexRateLimit
+            ? [codexRateLimit.primary, codexRateLimit.secondary]
+                .filter((w): w is NonNullable<typeof w> => !!w)
+                .map((w) => ({
+                  label: `Codex CLI · ${formatWindowLabel(w.windowMinutes)}`,
+                  usedPercent: w.usedPercent,
+                  detail: `plan: ${codexRateLimit.planType || 'bilinmiyor'} · sıfırlanma: ${formatResetUnixSeconds(w.resetsAt)}`,
+                }))
+            : [{ label: 'Codex CLI', usedPercent: undefined, detail: 'yerel session logunda henüz rate-limit kaydı yok' }]),
+          ...(antigravityBuckets.length > 0
+            ? antigravityBuckets.map((b) => ({
+                label: `Antigravity · ${b.groupName} — ${b.displayName}${b.window ? ` (${b.window})` : ''}`,
+                usedPercent: (1 - (b.remainingFraction ?? 1)) * 100,
+                detail: `plan: ${antigravitySummary?.plan || 'bilinmiyor'}${b.resetTime ? ` · sıfırlanma: ${new Date(b.resetTime).toLocaleString('tr-TR')}` : ''}`,
+              }))
+            : antigravityQuota
+              ? [{
+                  label: 'Antigravity AI Engine',
+                  usedPercent: 100,
+                  detail: `gerçek 429 kaydına göre kota tükenmiş · sıfırlanma: ${new Date(antigravityQuota.resetsAt).toLocaleString('tr-TR')}`,
+                }]
+              : [{ label: 'Antigravity AI Engine', usedPercent: undefined, detail: 'gerçek kota API\'sine ulaşılamadı, loglarda da kota tükenme kaydı yok' }]),
+        ],
+        claudeActivity: claude5h && claude7d
+          ? [
+              { windowLabel: claude5h.windowLabel, inputTokens: claude5h.inputTokens, outputTokens: claude5h.outputTokens, cacheTokens: claude5h.cacheReadTokens + claude5h.cacheCreationTokens, messageCount: claude5h.messageCount },
+              { windowLabel: claude7d.windowLabel, inputTokens: claude7d.inputTokens, outputTokens: claude7d.outputTokens, cacheTokens: claude7d.cacheReadTokens + claude7d.cacheCreationTokens, messageCount: claude7d.messageCount },
+            ]
+          : [],
+        sessionUsageText: `Bu SE-OS oturumunun token kullanımı: ${sessionUsageText}`,
+      };
+
       return {
         success: true,
-        summary: `📊 SE-OS Ekip Durumu:\n• ${statusList}`,
+        summary:
+          `📊 HESAP & KULLANIM DURUMU\n\n${accountLines}\n\n` +
+          `${codexLines}\n\n${claudeLines}\n\n${antigravityLine}\n\n` +
+          `Bu SE-OS oturumunun token kullanımı:\n${sessionUsageText}`,
+        sender: 'SYSTEM',
+        usagePanel,
+      };
+    }
+
+    if (/^\/(status|durum)/i.test(lowerPrompt)) {
+      // Real per-worker status from the same live telemetry the status line/workforce panel
+      // already use — busy/idle, real current task title, real assigned provider + its real
+      // auth state, real active git branch. Previously this only printed name/role/providerId
+      // with no live state at all, which read as "not really working" even when it wasn't wrong,
+      // just thin.
+      const registry = kernel.getProviderRegistry();
+      const providers = registry.listProviders();
+      const lines = snapshot.workers.map((w) => {
+        const provider = providers.find((p) => p.name === w.assignedProvider || p.id === w.assignedProvider);
+        const authBadge = provider?.authentication === 'AUTHENTICATED' ? '🟢' : provider?.authentication === 'NOT_AUTHENTICATED' ? '⚪️' : '❔';
+        const stateIcon = w.status === 'BUSY' ? '▶ ÇALIŞIYOR' : '○ BEKLİYOR';
+        const task = w.currentTaskTitle ? w.currentTaskTitle.replace(/\s+/g, ' ').trim().slice(0, 80) : 'aktif görev yok';
+        return `${stateIcon}  ${w.name} (${w.role})\n  Motor: ${authBadge} ${w.assignedProvider || 'atanmamış'}${w.gitBranch ? ` · dal: ${w.gitBranch}` : ''}\n  Görev: ${task}`;
+      });
+      const projectLine = snapshot.businessGoal
+        ? `Proje: ${snapshot.businessGoal} (${snapshot.projectStatus}, %${snapshot.progressPercent})`
+        : 'Proje: aktif proje yok';
+      return {
+        success: true,
+        summary: `📊 SE-OS Ekip Durumu\n\n${projectLine}\n\n${lines.join('\n\n')}`,
         sender: 'SYSTEM',
       };
     }
@@ -295,7 +498,16 @@ Instructions:
 3. If the user is proposing a software project/feature:
    + If the request is vague, ask clarifying questions or suggest technical choices.
    + When you assess that the requirements/architecture are clear enough and you feel READY to build (or the user asked to start/build), explain your architectural decision concisely and append the exact tag '[DECISION:LAUNCH_PROJECT: <finalized goal in English>]' at the very end of your response.
-4. Keep responses concise and formatted cleanly for a terminal display.`;
+4. If the user asks you to relay a question to the team (e.g. "onlara sor", "ekibe sor", "hepsine sor ne yapıyorlar") and wants each team member's OWN real answer — you have NO way to actually know what Bob, Charlie, Diana, or Eve would say, and you must NEVER invent or simulate their individual voices yourself, even as a joke or approximation. Instead, write one short sentence acknowledging the request, then end your entire response with the exact tag '[ASK_TEAM: <the question to relay, in Turkish>]' and nothing else after it. The system will really dispatch this question to each real team member's own assigned AI engine and append their genuine individual responses below yours — do this instead of answering on their behalf.
+5. Keep responses concise and formatted cleanly for a terminal display.`;
+
+      // recentHistory gives Alice real turn-to-turn continuity (previously this call sent only
+      // the static persona instructions and never the user's actual message — see
+      // cli_runtime_plugin.ts's systemPrompt/userMessage fix). Kept short (last 6 turns) since
+      // this is prompt-stuffed, not model-level session memory.
+      const historyBlock = recentHistory && recentHistory.length > 0
+        ? `Recent conversation so far:\n${recentHistory.map((m) => `${m.sender}: ${m.text}`).join('\n')}\n\n`
+        : '';
 
       const reasoningRes = await kernel.getReasoningCoordinator().requestReasoning({
         requestId: `chat-${Date.now()}`,
@@ -304,6 +516,7 @@ Instructions:
         goal: `Alice ile konuşuluyor... ("${trimmedPrompt.slice(0, 35).replace(/\n/g, ' ')}")`,
         context: {
           systemPrompt: chatContextPrompt,
+          userMessage: `${historyBlock}User: ${trimmedPrompt}`,
         },
       });
       if (reasoningRes.success && reasoningRes.response?.responseText) {
@@ -331,6 +544,50 @@ Instructions:
           return {
             success: true,
             summary: `${cleanText}\n\n🚀 Mimar Alice projeyi başlatma kararı aldı! (5 terminaldeki ekip '${finalizedGoal}' üzerinde çalışıyor)`,
+            sender: 'ALICE',
+            providerName: aliceProviderName,
+            workerName: 'Alice',
+          };
+        }
+
+        const askTeamMatch = rawText.match(/\[ASK_TEAM:\s*([^\]]+)\]/i);
+        if (askTeamMatch) {
+          const question = askTeamMatch[1].trim();
+          const cleanText = rawText.replace(/\[ASK_TEAM:\s*[^\]]+\]/gi, '').trim();
+          const teamWorkers = kernel.getWorkerStore().list().filter((w) => w.id !== 'emp-alice');
+
+          telemetryAggregator.logMessage('INFO', `Alice relaying a real question to the team: "${question}"`);
+
+          // Real dispatch: one actual reasoning call per real worker, each through that worker's
+          // own assigned AI engine, run concurrently (different workerIds never conflict with
+          // ReasoningCoordinator's per-worker single-flight guard). Never Alice speaking for them.
+          const teamAnswers = await Promise.all(teamWorkers.map(async (worker) => {
+            try {
+              const askRes = await kernel.getReasoningCoordinator().requestReasoning({
+                requestId: `ask-team-${Date.now()}-${worker.id}`,
+                missionId: 'chat-mission',
+                workerId: worker.id,
+                goal: `${worker.name} CEO'nun ekip sorusunu yanıtlıyor...`,
+                context: {
+                  systemPrompt: `Sen ${worker.name}, SE-OS ekibinde ${worker.role}. CEO (patron) sana Alice aracılığıyla bir soru iletti. Kendi bakış açından, kısa (2-4 cümle), doğal ve dürüst şekilde Türkçe yanıtla. Şu an elinde aktif bir görev yoksa bunu olduğu gibi söyle, uydurma.`,
+                  userMessage: question,
+                },
+              });
+              return {
+                worker,
+                answerText: askRes.success && askRes.response?.responseText
+                  ? askRes.response.responseText.trim()
+                  : `(gerçek yanıt alınamadı: ${askRes.error || 'bilinmeyen hata'})`,
+              };
+            } catch (err: any) {
+              return { worker, answerText: `(gerçek yanıt alınamadı: ${err?.message || 'bilinmeyen hata'})` };
+            }
+          }));
+
+          const teamAnswersText = teamAnswers.map(({ worker, answerText }) => `**${worker.name}:** ${answerText}`).join('\n\n');
+          return {
+            success: true,
+            summary: `${cleanText}\n\n${teamAnswersText}`,
             sender: 'ALICE',
             providerName: aliceProviderName,
             workerName: 'Alice',
@@ -394,8 +651,8 @@ Instructions:
             } else if (option === 'RESUME' || option === 'WORKSPACE') {
               navigate('PROJECT_EXECUTION');
             } else if (option === 'EXIT') {
-              if (onExit) onExit();
-              exit();
+              if (onExit) void Promise.resolve(onExit()).finally(() => exit());
+              else exit();
             }
           }}
         />

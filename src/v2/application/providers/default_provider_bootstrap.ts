@@ -7,6 +7,7 @@ import { CliProcessSpawner } from '../plugins/cli_process_executor';
 import { CliDetector } from '../plugins/cli_detector';
 import { PROVIDER_CATALOG } from './provider_catalog';
 import { Kernel } from '../../kernel/kernel';
+import { DynamicPluginLoader } from '../plugins/dynamic_plugin_loader';
 
 /**
  * All vendor-specific default-provider knowledge lives here, deliberately outside kernel.ts.
@@ -62,6 +63,13 @@ export function resolveDefaultProviderIdForRole(role: string): string {
 export async function registerDefaultProviders(kernel: Kernel, overrides?: DefaultProviderOverrides): Promise<void> {
   const plugins = buildDefaultProviderPlugins(kernel.getEventStore(), overrides);
   await kernel.registerProviderPlugins(plugins);
+
+  // Dynamically discover and register plugins from the `./plugins` directory
+  const dynamicLoader = new DynamicPluginLoader(kernel.getEventStore());
+  const dynamicPlugins = await dynamicLoader.loadPluginsFromDirectory('./plugins');
+  if (dynamicPlugins.length > 0) {
+    await kernel.registerProviderPlugins(dynamicPlugins);
+  }
 
   for (const worker of kernel.getWorkerStore().list()) {
     worker.assignedProviderId = resolveDefaultProviderIdForRole(worker.role);

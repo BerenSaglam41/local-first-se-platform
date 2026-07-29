@@ -67,6 +67,17 @@ export interface TelemetryAiSessionInfo {
   startedAt: string;
 }
 
+export interface TelemetryUsageSummary {
+  inputTokens: number;
+  outputTokens: number;
+  cachedInputTokens: number;
+  totalTokens: number;
+  /** 'UNAVAILABLE' when no worker has completed a task yet — never fabricated. */
+  source: 'PROVIDER' | 'ESTIMATED' | 'MIXED' | 'UNAVAILABLE';
+  estimatedCostUSD: number;
+  activeSessionCount: number;
+}
+
 export interface TelemetrySnapshot {
   timestamp: string;
   projectId?: string;
@@ -84,6 +95,7 @@ export interface TelemetrySnapshot {
   aiSessions: TelemetryAiSessionInfo[];
   fileEvents: TelemetryFileEvent[];
   verification?: VerificationResult;
+  usage: TelemetryUsageSummary;
   recentEvents: DomainEvent[];
   systemConsoleLogs: Array<{ id: string; timestamp: string; level: string; message: string }>;
 

@@ -1,4 +1,4 @@
-import { spawn } from 'child_process';
+import { spawn, ChildProcess } from 'child_process';
 import * as fs from 'fs';
 import * as path from 'path';
 import * as os from 'os';
@@ -11,6 +11,16 @@ export interface PhysicalTerminalLaunchOptions {
 }
 
 export class PhysicalTerminalLauncher {
+  // Every /terminals call gets its own id, tagged onto each window's Terminal *tab title*
+  // (not scrolled content — titles are cheap and precise to match). closeAll() only ever closes
+  // windows carrying one of these ids, never every Terminal.app window matching a generic string
+  // like "emp-" — that could close windows this app never opened (e.g. the user's own terminal
+  // if they happen to have "emp-" in a prompt or file path on screen).
+  private static openedSessionIds: string[] = [];
+  // Real handles to the detached Windows/Linux child processes this class itself spawned, so
+  // closeAll() can kill exactly those processes instead of doing nothing (the previous behavior
+  // on non-macOS platforms).
+  private static openedChildProcesses: ChildProcess[] = [];
   /**
    * Spawns physical native OS terminal windows (5 real separate windows on macOS Terminal.app/iTerm)
    * each tailing its worker's live output log.
@@ -31,6 +41,17 @@ export class PhysicalTerminalLauncher {
     }
 
     if (process.platform === 'darwin') {
+      // iTerm2's AppleScript dictionary exposes split panes as real, directly-addressable
+      // session objects (`split vertically/horizontally with default profile` returns the new
+      // session; `write text "..."` sends to it by reference) — no simulated keystrokes, so none
+      // of the OS-focus-contention issues Terminal.app's approach has (verified live: another
+      // window on this machine kept stealing real keyboard focus mid-sequence, since Terminal's
+      // scripting dictionary doesn't expose panes at all and keystroke simulation is the only way
+      // to reach them). Preferred whenever the user has iTerm2 installed; Terminal.app's
+      // keystroke-based approach remains the fallback for users who don't.
+      if (fs.existsSync('/Applications/iTerm.app')) {
+        return PhysicalTerminalLauncher.launchItermTerminals(workers, terminalLog);
+      }
       return PhysicalTerminalLauncher.launchMacOSTerminals(workers, terminalLog);
     } else if (process.platform === 'win32') {
       return PhysicalTerminalLauncher.launchWindowsTerminals(workers, terminalLog);
@@ -39,47 +60,241 @@ export class PhysicalTerminalLauncher {
     }
   }
 
-  private static launchMacOSTerminals(workers: Worker[], terminalLog: WorkerTerminalLog): Promise<{ success: boolean; count: number; error?: string }> {
-    const { promise, resolve } = Promise.withResolvers<{ success: boolean; count: number; error?: string }>();
-    const totalWorkers = workers.length;
-
-    const windowScriptBlocks = workers.map((w, idx) => {
-      const logPath = path.resolve(terminalLog.getLogPath(w.id));
-      const safeTitle = `${w.name} (${w.role})`.replace(/["'\\]/g, '');
-      const safePath = logPath.replace(/"/g, '\\"');
-      const providerName = (w.assignedProviderId || 'unassigned').replace(/["'\\]/g, '');
-      const paneWidth = 285;
-      const left = idx * paneWidth;
-      const right = (idx + 1) * paneWidth;
-      return `
-        do script "clear && printf '\\033[1;33m╔════════════════════════════════════════════════════════════════╗\\033[0m\\n\\033[1;36m ║ SE-OS WORKFORCE TERMINAL: ${safeTitle}\\033[0m\\n\\033[1;35m ║ Provider: ${providerName}\\033[0m\\n\\033[1;33m╚════════════════════════════════════════════════════════════════╝\\033[0m\\n\\n' && tail -f -n +1 \\"${safePath}\\""
-        try
-          set bounds of window 1 to {${left}, 330, ${right}, 750}
-        end try
-      `;
+  /**
+   * A minimal, harmless Apple Event (`get name of application "Terminal"`) — sending it is what
+   * actually makes macOS's TCC subsystem show its native "<app> wants to control Terminal.app"
+   * consent dialog the first time, so the user can click Allow right there instead of hunting
+   * through System Settings. If TCC already has a recorded *denial* from a previous run, macOS
+   * won't re-prompt (that's an OS policy, not something an app can override) and this call fails
+   * immediately with AppleScript error -1743 — that's the signal to send the user straight to the
+   * Automation settings pane instead of retrying.
+   */
+  private static primeAutomationPermission(): Promise<{ granted: boolean; deniedBefore: boolean }> {
+    const { promise, resolve } = Promise.withResolvers<{ granted: boolean; deniedBefore: boolean }>();
+    const child = spawn('osascript', ['-e', 'tell application "Terminal" to return name'], { stdio: 'pipe' });
+    let stderr = '';
+    child.stderr?.on('data', (chunk) => { stderr += chunk.toString(); });
+    child.on('close', (code) => {
+      resolve({ granted: code === 0, deniedBefore: /-1743|not allowed to send Apple events/i.test(stderr) });
     });
+    child.on('error', () => resolve({ granted: false, deniedBefore: false }));
+    return promise;
+  }
 
-    const appleScript = `
-      tell application "Terminal"
+  /** Same priming pattern as Terminal.app's, targeting iTerm2 instead — a separate macOS
+   *  Automation grant ("X wants to control iTerm") from Terminal's, since TCC scopes this
+   *  permission per target application. */
+  private static primeItermAutomationPermission(): Promise<{ granted: boolean; deniedBefore: boolean }> {
+    const { promise, resolve } = Promise.withResolvers<{ granted: boolean; deniedBefore: boolean }>();
+    const child = spawn('osascript', ['-e', 'tell application "iTerm2" to return name'], { stdio: 'pipe' });
+    let stderr = '';
+    child.stderr?.on('data', (chunk) => { stderr += chunk.toString(); });
+    child.on('close', (code) => {
+      resolve({ granted: code === 0, deniedBefore: /-1743|not allowed to send Apple events/i.test(stderr) });
+    });
+    child.on('error', () => resolve({ granted: false, deniedBefore: false }));
+    return promise;
+  }
+
+  /** Runs one `osascript -e <script>` invocation and resolves with its exit code + stderr —
+   *  extracted so launchItermTerminals() can retry it without duplicating the spawn plumbing. */
+  private static runOsascript(script: string): Promise<{ code: number | null; stderr: string }> {
+    const { promise, resolve } = Promise.withResolvers<{ code: number | null; stderr: string }>();
+    const child = spawn('osascript', ['-e', script], { stdio: 'pipe' });
+    let stderr = '';
+    child.stderr?.on('data', (chunk) => { stderr += chunk.toString(); });
+    child.on('close', (code) => resolve({ code, stderr }));
+    child.on('error', (err) => resolve({ code: null, stderr: err.message }));
+    return promise;
+  }
+
+  private static sleep(ms: number): Promise<void> {
+    return new Promise((resolve) => setTimeout(resolve, ms));
+  }
+
+  private static async launchItermTerminals(workers: Worker[], terminalLog: WorkerTerminalLog): Promise<{ success: boolean; count: number; error?: string }> {
+    const permission = await PhysicalTerminalLauncher.primeItermAutomationPermission();
+    if (!permission.granted) {
+      if (permission.deniedBefore) {
+        spawn('open', ['x-apple.systempreferences:com.apple.preference.security?Privacy_Automation'], { stdio: 'ignore', detached: true }).unref();
+        return {
+          success: false,
+          count: 0,
+          error: `iTerm2 otomasyon izni daha önce reddedilmiş. Sizin için Sistem Ayarları > Gizlilik ve Güvenlik > Otomasyon sayfası açıldı; orada SE-OS'u (veya node'u) işaretleyip tekrar deneyin.`,
+        };
+      }
+      return {
+        success: false,
+        count: 0,
+        error: `iTerm2 otomasyon izni istendi ama onaylanmadı. Açılan izin penceresinde "İzin Ver"e basıp tekrar deneyin.`,
+      };
+    }
+
+    const sessionId = `seos${Date.now()}`;
+    const appleScript = PhysicalTerminalLauncher.buildItermSplitPaneScript(workers, terminalLog, sessionId);
+
+    // `primeItermAutomationPermission()` above only proves iTerm2 answers a generic Apple Event
+    // ("return name") — that succeeds even while iTerm2 is still cold-starting. The real script
+    // below references iTerm2-SPECIFIC dictionary terms ("default profile"), which AppleScript
+    // resolves at compile time by querying the app's own terminology server; if iTerm2 was just
+    // launched (or wasn't already running), that server can take a moment to come up, producing a
+    // real, live-reproduced "-2741 syntax error: ... found class name" that has nothing to do with
+    // this script's own syntax (confirmed: the identical script compiles cleanly once iTerm2 has
+    // had a moment to settle). Retry with backoff specifically for that race instead of surfacing
+    // a confusing "syntax error" for what is actually a startup timing issue.
+    const isDictionaryNotReadyYet = (stderr: string) => /-2741/.test(stderr);
+    const maxAttempts = 4;
+    let lastError = '';
+    for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+      const { code, stderr } = await PhysicalTerminalLauncher.runOsascript(appleScript);
+      if (code === 0) {
+        PhysicalTerminalLauncher.openedSessionIds.push(sessionId);
+        return { success: true, count: workers.length };
+      }
+      lastError = stderr.trim() || `osascript exit code ${code}`;
+      if (attempt < maxAttempts && isDictionaryNotReadyYet(stderr)) {
+        await PhysicalTerminalLauncher.sleep(attempt * 500);
+        continue;
+      }
+      break;
+    }
+    return { success: false, count: 0, error: `iTerm2 penceresi açılırken hata: ${lastError}` };
+  }
+
+  /**
+   * Builds AppleScript for iTerm2's real scripting dictionary: `split vertically`/`split
+   * horizontally with default profile` return the newly created session as a direct, addressable
+   * object — `write text "..."` sends to that specific session by reference, not by whatever
+   * currently holds OS keyboard focus. This is what makes the iTerm2 path structurally immune to
+   * the focus-stealing race the Terminal.app keystroke-simulation path has: nothing here depends
+   * on which window is frontmost. Exported as its own pure function (no process spawn) so it can
+   * be syntax-checked with `osacompile` without ever opening a real window.
+   *
+   * Layout: one main session at the top (do script equivalent — `write text`), split vertically
+   * once for a right-hand column, then that column's session is split horizontally once per
+   * remaining worker so all N workers stack in that column — same shape the user asked for
+   * ("üstte ana terminal, altında öbürkleri, 5'e bölünsün"), with a dark background per pane.
+   */
+  static buildItermSplitPaneScript(workers: Worker[], terminalLog: WorkerTerminalLog, sessionId: string): string {
+    const tabTitle = `SE-OS-${sessionId}-workforce`.replace(/["'\\]/g, '');
+    const banner = 'clear && printf \'SE-OS WORKFORCE TERMINALS\\n\'';
+    // Near-black, in AppleScript's 16-bit-per-channel color format (0-65535) — the user asked for
+    // a dark background instead of the pane default light-gray.
+    const darkBackground = '{2000, 2000, 2000}';
+
+    const toLiteral = (text: string) => PhysicalTerminalLauncher.toAppleScriptStringLiteral(text);
+
+    const workerBlocks = workers.map((w, idx) => {
+      const varName = `workerSession${idx}`;
+      const prevVar = idx === 0 ? 'mainSession' : `workerSession${idx - 1}`;
+      const splitCall = idx === 0 ? 'split vertically with default profile' : 'split horizontally with default profile';
+      const shellCommand = PhysicalTerminalLauncher.buildWorkerShellCommand(w, terminalLog);
+      return `
+        tell ${prevVar}
+          set ${varName} to (${splitCall})
+        end tell
+        tell ${varName}
+          set background color to ${darkBackground}
+          write text "${toLiteral(shellCommand)}"
+        end tell
+      `;
+    }).join('\n');
+
+    return `
+      tell application "iTerm2"
         activate
-        try
-          set ceoWin to window 1
-          set bounds of ceoWin to {0, 30, 1440, 320}
-        end try
-        ${windowScriptBlocks.join('\n')}
+        create window with default profile
+        tell current window
+          tell current session
+            set name to "${tabTitle}"
+            set background color to ${darkBackground}
+            write text "${toLiteral(banner)}"
+            set mainSession to current session
+          end tell
+          ${workerBlocks}
+        end tell
       end tell
     `;
+  }
+
+  /**
+   * A harmless keystroke (Escape) sent via System Events — this is what actually makes macOS's
+   * *Accessibility* subsystem show its native "<app> would like to control this computer using
+   * accessibility features" consent dialog the first time. This is a different permission from
+   * Terminal automation (primeAutomationPermission): splitting Terminal.app panes with Cmd+D /
+   * Cmd+Shift+D isn't exposed as an AppleScript command at all (panes aren't in Terminal's
+   * scripting dictionary), so the only reliable way to drive them is simulating the exact
+   * keystrokes a human would press, which requires Accessibility access.
+   */
+  private static primeAccessibilityPermission(): Promise<{ granted: boolean; deniedBefore: boolean }> {
+    const { promise, resolve } = Promise.withResolvers<{ granted: boolean; deniedBefore: boolean }>();
+    const child = spawn('osascript', ['-e', 'tell application "System Events" to key code 53'], { stdio: 'pipe' });
+    let stderr = '';
+    child.stderr?.on('data', (chunk) => { stderr += chunk.toString(); });
+    child.on('close', (code) => {
+      resolve({ granted: code === 0, deniedBefore: /not allowed assistive access|-1719|-25211/i.test(stderr) });
+    });
+    child.on('error', () => resolve({ granted: false, deniedBefore: false }));
+    return promise;
+  }
+
+  private static async launchMacOSTerminals(workers: Worker[], terminalLog: WorkerTerminalLog): Promise<{ success: boolean; count: number; error?: string }> {
+    const automationPermission = await PhysicalTerminalLauncher.primeAutomationPermission();
+    if (!automationPermission.granted) {
+      if (automationPermission.deniedBefore) {
+        // Already denied once — macOS will never re-show its own dialog for this pair of apps,
+        // so jump the user straight to the exact pane instead of a manual "go find it" instruction.
+        spawn('open', ['x-apple.systempreferences:com.apple.preference.security?Privacy_Automation'], { stdio: 'ignore', detached: true }).unref();
+        return {
+          success: false,
+          count: 0,
+          error: `macOS Terminal otomasyon izni daha önce reddedilmiş. Sizin için Sistem Ayarları > Gizlilik ve Güvenlik > Otomasyon sayfası açıldı; orada SE-OS'u (veya Terminal/node) işaretleyip tekrar deneyin.`,
+        };
+      }
+      return {
+        success: false,
+        count: 0,
+        error: `macOS Terminal otomasyon izni istendi ama onaylanmadı. Açılan izin penceresinde "İzin Ver"e basıp tekrar deneyin.`,
+      };
+    }
+
+    const accessibilityPermission = await PhysicalTerminalLauncher.primeAccessibilityPermission();
+    if (!accessibilityPermission.granted) {
+      if (accessibilityPermission.deniedBefore) {
+        spawn('open', ['x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility'], { stdio: 'ignore', detached: true }).unref();
+        return {
+          success: false,
+          count: 0,
+          error: `Erişilebilirlik izni daha önce reddedilmiş. Sizin için Sistem Ayarları > Gizlilik ve Güvenlik > Erişilebilirlik sayfası açıldı; orada Terminal'i (veya bu uygulamayı çalıştıran süreci) işaretleyip tekrar deneyin.`,
+        };
+      }
+      return {
+        success: false,
+        count: 0,
+        error: `Erişilebilirlik izni istendi ama onaylanmadı. Açılan izin penceresinde "İzin Ver"e basıp tekrar deneyin.`,
+      };
+    }
+
+    const { promise, resolve } = Promise.withResolvers<{ success: boolean; count: number; error?: string }>();
+    const sessionId = `seos${Date.now()}`;
+    const appleScript = PhysicalTerminalLauncher.buildMacOSSplitPaneScript(workers, terminalLog, sessionId);
 
     const child = spawn('osascript', ['-e', appleScript], { stdio: 'pipe' });
+    let stderr = '';
+    child.stderr?.on('data', (chunk) => { stderr += chunk.toString(); });
 
     child.on('close', (code) => {
       if (code === 0) {
+        PhysicalTerminalLauncher.openedSessionIds.push(sessionId);
         resolve({ success: true, count: workers.length });
       } else {
+        // Both permissions were already confirmed above — a failure past that point is a real
+        // script/runtime error, not a permissions problem, so report the actual stderr instead of
+        // repeating a misleading "grant permission" message (see M30.25).
         resolve({
           success: false,
           count: 0,
-          error: `macOS Terminal otomasyon izni gerekli. Lütfen Sistem Ayarları > Gizlilik ve Güvenlik > Otomasyon altından Terminal iznini onaylayın.`,
+          error: `Terminal pencereleri açılırken hata: ${stderr.trim() || `osascript exit code ${code}`}`,
         });
       }
     });
@@ -91,25 +306,178 @@ export class PhysicalTerminalLauncher {
     return promise;
   }
 
+  /** Real bash command text (valid shell syntax) for one worker's colored banner + live tail. */
+  private static buildWorkerShellCommand(w: Worker, terminalLog: WorkerTerminalLog): string {
+    const logPath = path.resolve(terminalLog.getLogPath(w.id));
+    const safeTitle = `${w.name} (${w.role})`.replace(/["'\\]/g, '');
+    const providerName = (w.assignedProviderId || 'unassigned').replace(/["'\\]/g, '');
+    // Real ESC bytes (\x1b), not the literal 4-character text "\033" — see M30.25: AppleScript's
+    // own string-literal parser doesn't recognize "\0"-prefixed escapes and errors out on them. A
+    // raw ESC byte needs no interpretation at all; the terminal renders it as the same ANSI color
+    // code either way, whether it arrives via `do script` or a simulated keystroke.
+    const esc = '\x1b';
+    // Literal two-character "\n" text (double backslash in this TS source), not a real newline
+    // byte — printf itself converts that text to an actual newline at runtime. A real embedded
+    // newline here would make the AppleScript `write text "..."` string literal span multiple
+    // source lines, which is exactly what made iTerm2's `write text` hang indefinitely
+    // (confirmed live: osascript timed out with -1712 "AppleEvent timed out" until this was
+    // fixed) — the same class of "real byte vs. literal escape text" confusion as M30.25's \033
+    // bug, just inverted (there it needed the real byte; here it needs the literal text).
+    return `clear && printf '${esc}[1;33m╔════════════════════════════════════════════════════════════════╗${esc}[0m\\n${esc}[1;36m ║ ${safeTitle}${esc}[0m\\n${esc}[1;35m ║ Provider: ${providerName}${esc}[0m\\n${esc}[1;33m╚════════════════════════════════════════════════════════════════╝${esc}[0m\\n\\n' && tail -f -n +1 "${logPath}"`;
+  }
+
+  /** Escapes a real shell command's text so it can be embedded as an AppleScript string literal
+   *  for `keystroke "..."` — the *only* escaping pass needed, since `keystroke` types the text
+   *  literally into whichever pane currently has focus (no nested `do script` quoting at all). */
+  private static toAppleScriptStringLiteral(text: string): string {
+    return text.replace(/\\/g, '\\\\').replace(/"/g, '\\"');
+  }
+
+  /**
+   * Builds the AppleScript that opens ONE Terminal.app window, splits it into panes using the
+   * exact same Cmd+D / Cmd+Shift+D keystrokes a human would press (Terminal's own AppleScript
+   * dictionary doesn't expose individual split panes — only whole windows/tabs — so simulated
+   * keystrokes via System Events are the only reliable way to target them), types each worker's
+   * live-tail command into the pane that keystroke sequence just created and focused, then
+   * toggles the whole window to fullscreen. Exported as its own pure function (no process spawn)
+   * so it can be syntax-checked with `osacompile` in tests without ever opening a real window —
+   * see tests/v2/physical_terminal_launcher_applescript.test.ts.
+   *
+   * Layout: one "ana terminal" pane at the top-left (from the initial `do script`), one Cmd+D
+   * split creates a single pane to its right, then that right-hand pane is split downward with
+   * Cmd+Shift+D once per remaining worker — after N-1 more splits, all N workers end up stacked
+   * in that right-hand column, exactly as described: a real split-pane layout that adapts to any
+   * screen size, instead of guessed pixel bounds for N separate windows.
+   */
+  static buildMacOSSplitPaneScript(workers: Worker[], terminalLog: WorkerTerminalLog, sessionId: string): string {
+    const tabTitle = `SE-OS-${sessionId}-workforce`.replace(/["'\\]/g, '');
+    const banner = 'clear && printf \'SE-OS WORKFORCE TERMINALS\\n\'';
+
+    // Live-verified bug (M30.35 testing, on a machine with several other Terminal windows open —
+    // e.g. other concurrent agent sessions): a keystroke sent via System Events goes to whatever
+    // window is frontmost *at that instant*. Terminal's own `set index of w to 1` reorders
+    // AppleScript's bookkeeping but does NOT reliably grab real OS-level keyboard focus away from
+    // a window another process is actively holding — confirmed live: after `index` alone, the
+    // window's *title* correctly showed this session's tag, but its *content* showed a
+    // completely different, unrelated window's output, meaning the actual keystrokes never
+    // reached this window's pane at all. Accessibility's `AXRaise` action is the same primitive
+    // macOS itself uses to bring a window to the front and give it real key-window status —
+    // reliable where the Terminal-level `index` property alone was not.
+    const raiseThisWindow = `
+      tell application "Terminal" to activate
+      tell application "System Events"
+        set frontmost of process "Terminal" to true
+        tell process "Terminal"
+          repeat with w in (every window)
+            try
+              if (name of w) contains "${tabTitle}" then
+                perform action "AXRaise" of w
+              end if
+            end try
+          end repeat
+        end tell
+      end tell
+      delay 0.3
+    `;
+
+    const typeAndRun = (shellCommand: string) => `
+      ${raiseThisWindow}
+      tell application "System Events"
+        keystroke "${PhysicalTerminalLauncher.toAppleScriptStringLiteral(shellCommand)}"
+        key code 36
+      end tell
+      delay 0.4
+    `;
+
+    const workerBlocks = workers.map((w, idx) => {
+      const splitDown = idx === 0 ? '' : `
+        ${raiseThisWindow}
+        tell application "System Events" to keystroke "d" using {command down, shift down}
+        delay 0.4
+      `;
+      return `${splitDown}\n${typeAndRun(PhysicalTerminalLauncher.buildWorkerShellCommand(w, terminalLog))}`;
+    }).join('\n');
+
+    return `
+      tell application "Terminal"
+        activate
+        do script "${PhysicalTerminalLauncher.toAppleScriptStringLiteral(banner)}"
+        try
+          set custom title of tab 1 of window 1 to "${tabTitle}"
+        end try
+      end tell
+      delay 0.5
+      ${raiseThisWindow}
+      tell application "System Events" to keystroke "d" using {command down}
+      delay 0.4
+      ${workerBlocks}
+      ${raiseThisWindow}
+      tell application "System Events" to keystroke "f" using {control down, command down}
+    `;
+  }
+
+  /**
+   * Closes windows tagged with the stable `SE-OS-` tab-title prefix every window this class ever
+   * opens carries (see buildMacOSAppleScript) — never by sniffing scrolled tab content for a
+   * loose substring like "emp-" (which could match a completely unrelated Terminal window the
+   * user happens to have open, e.g. one editing a file whose path contains "emp-").
+   *
+   * Deliberately matches on the *prefix*, not `openedSessionIds` from this process's own memory:
+   * if a previous run crashed or was force-quit before its own shutdown handler ran, its windows
+   * are still tagged "SE-OS-..." on disk/on screen, but a *new* process's `openedSessionIds`
+   * starts empty and has no way to know about them — matching the stable prefix instead means
+   * every fresh app start (see se_os_cli.ts boot()) can sweep up any leftover windows from any
+   * earlier run too, not just the current one, matching a clean "everything closes together"
+   * restart like OMP's.
+   */
   static async closeAll(): Promise<boolean> {
     if (process.platform === 'darwin') {
       const { promise, resolve } = Promise.withResolvers<boolean>();
+      // Sweeps both Terminal.app and iTerm2 (only if iTerm2 is actually already running — never
+      // launches it just to check, via `application "iTerm2" is running`), since /terminals can
+      // use either backend depending on what's installed; a leftover window from either one
+      // should still be cleaned up on the next boot() regardless of which was used to open it.
       const appleScript = `
         tell application "Terminal"
           repeat with w in (every window)
             try
-              if (contents of selected tab of w contains "[SE-OS]") or (contents of selected tab of w contains "se_logs") or (contents of selected tab of w contains "emp-") then
+              if (custom title of selected tab of w contains "SE-OS-seos") then
                 close w
               end if
             end try
           end repeat
         end tell
+        if application "iTerm2" is running then
+          tell application "iTerm2"
+            repeat with w in (every window)
+              try
+                if (name of current session of w contains "SE-OS-seos") then
+                  close w
+                end if
+              end try
+            end repeat
+          end tell
+        end if
       `;
       const child = spawn('osascript', ['-e', appleScript], { stdio: 'pipe' });
-      child.on('close', (code) => resolve(code === 0));
+      child.on('close', (code) => {
+        if (code === 0) PhysicalTerminalLauncher.openedSessionIds = [];
+        resolve(code === 0);
+      });
       child.on('error', () => resolve(false));
       return promise;
     }
+
+    // Windows/Linux: kill exactly the detached child processes this class spawned — real handles
+    // already held from spawn(), so no content-sniffing/heuristics needed at all.
+    for (const child of PhysicalTerminalLauncher.openedChildProcesses) {
+      try {
+        child.kill();
+      } catch {
+        // Process may have already exited on its own — nothing to do.
+      }
+    }
+    PhysicalTerminalLauncher.openedChildProcesses = [];
     return true;
   }
 
@@ -120,7 +488,8 @@ export class PhysicalTerminalLauncher {
       const logPath = path.resolve(terminalLog.getLogPath(w.id));
       const title = `SE-OS - ${w.name} (${w.role})`;
       try {
-        spawn('cmd.exe', ['/c', 'start', title, 'powershell', '-Command', `Get-Content -Path "${logPath}" -Wait -Tail 20`], { detached: true, stdio: 'ignore' });
+        const child = spawn('cmd.exe', ['/c', 'start', title, 'powershell', '-Command', `Get-Content -Path "${logPath}" -Wait -Tail 20`], { detached: true, stdio: 'ignore' });
+        PhysicalTerminalLauncher.openedChildProcesses.push(child);
         launched++;
       } catch {
         // Continue with next
@@ -137,7 +506,8 @@ export class PhysicalTerminalLauncher {
       const logPath = path.resolve(terminalLog.getLogPath(w.id));
       const title = `SE-OS - ${w.name} (${w.role})`;
       try {
-        spawn('xterm', ['-T', title, '-e', 'tail', '-f', '-n', '+1', logPath], { detached: true, stdio: 'ignore' });
+        const child = spawn('xterm', ['-T', title, '-e', 'tail', '-f', '-n', '+1', logPath], { detached: true, stdio: 'ignore' });
+        PhysicalTerminalLauncher.openedChildProcesses.push(child);
         launched++;
       } catch {
         // Fallback to gnome-terminal if available

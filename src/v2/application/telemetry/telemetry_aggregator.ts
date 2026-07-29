@@ -7,6 +7,7 @@ import {
   TelemetryAiSessionInfo,
   TelemetryTaskNode,
   TelemetryFileEvent,
+  TelemetryUsageSummary,
 } from '../../contracts/itelemetry_aggregator';
 import { IEventStore, DomainEvent } from '../../contracts/ievent_store';
 import { ProjectLifecycleOrchestrator } from '../project/project_lifecycle_orchestrator';
@@ -209,6 +210,28 @@ export class TelemetryAggregator implements ITelemetryAggregator {
 
     const lastVerification = this.verificationPipeline?.getLastResult();
 
+    // Aggregated straight from each worker's own accumulated tokenUsageTotal/tokenUsageDetails
+    // (real provider-reported or explicitly-marked-estimated counts from token_usage.ts) — never
+    // a number invented for display. Source stays 'UNAVAILABLE' until a worker actually finishes
+    // a task, so the status line can say "no usage yet" instead of showing a fake zero as real.
+    const workersWithUsage = allWorkers.filter((w) => w.tokenUsageTotal > 0 || w.tokenUsageDetails);
+    const usageSources = new Set(workersWithUsage.map((w) => w.tokenUsageDetails?.source).filter(Boolean));
+    const usage: TelemetryUsageSummary = {
+      inputTokens: workersWithUsage.reduce((sum, w) => sum + (w.tokenUsageDetails?.inputTokens || 0), 0),
+      outputTokens: workersWithUsage.reduce((sum, w) => sum + (w.tokenUsageDetails?.outputTokens || 0), 0),
+      cachedInputTokens: workersWithUsage.reduce((sum, w) => sum + (w.tokenUsageDetails?.cachedInputTokens || 0), 0),
+      totalTokens: allWorkers.reduce((sum, w) => sum + (w.tokenUsageTotal || 0), 0),
+      source: workersWithUsage.length === 0
+        ? 'UNAVAILABLE'
+        : usageSources.size > 1
+          ? 'MIXED'
+          : ((usageSources.values().next().value as TelemetryUsageSummary['source'] | undefined) ?? 'ESTIMATED'),
+      // Same $0.005 / 1K token convention already used for planning-time estimates in
+      // execution_policy_engine.ts and cost_estimator.ts, applied here to real accumulated usage.
+      estimatedCostUSD: Number(((allWorkers.reduce((sum, w) => sum + (w.tokenUsageTotal || 0), 0) / 1000) * 0.005).toFixed(4)),
+      activeSessionCount: allWorkers.filter((w) => !!w.activeExecution).length,
+    };
+
     const completedTasksCount = tasks.filter((t) => t.status === 'COMPLETED').length;
     const runningTasksCount = tasks.filter((t) => t.status === 'RUNNING' || t.status === 'IN_PROGRESS' || t.status === 'EXECUTING').length;
     const queuedTasksCount = tasks.filter((t) => t.status === 'PENDING' || t.status === 'BACKLOG' || t.status === 'QUEUED').length;
@@ -240,6 +263,7 @@ export class TelemetryAggregator implements ITelemetryAggregator {
       aiSessions,
       fileEvents,
       verification: lastVerification,
+      usage,
       recentEvents: this.events.slice(0, 15),
       systemConsoleLogs: this.logs.slice(0, 20),
       metrics: {

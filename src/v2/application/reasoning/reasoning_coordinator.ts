@@ -36,6 +36,10 @@ export class ReasoningCoordinator extends EventEmitter {
     retryCount: 2,
     backoffMs: 500,
   };
+  // Bounds worst-case spend on a single failed request: without this, one failure retries the
+  // *entire* prompt against every other registered Reasoning-capable provider in sequence, with
+  // no ceiling — a real gap identified by comparison against OpenHands' per-run budget ceiling.
+  private static readonly MAX_FALLBACK_ATTEMPTS = 2;
 
   constructor(
     private pluginSystemManager: RuntimePluginSystemManager,
@@ -145,7 +149,8 @@ export class ReasoningCoordinator extends EventEmitter {
       if (!finalExecRes.success) {
         const fallbacks = this.pluginSystemManager
           .getPluginsByCapability('Reasoning')
-          .filter((p) => p.metadata().id !== plugin.metadata().id);
+          .filter((p) => p.metadata().id !== plugin.metadata().id)
+          .slice(0, ReasoningCoordinator.MAX_FALLBACK_ATTEMPTS);
         for (const fbPlugin of fallbacks) {
           this.terminalLog?.writeLine(
             request.workerId,

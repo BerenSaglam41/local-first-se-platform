@@ -50,6 +50,9 @@ export interface CliRuntimePluginConfig {
   /** Local auth profile markers for CLIs that authenticate through a keychain/browser flow and
    * intentionally expose no status subcommand (for example Antigravity's agy CLI). */
   authProfilePaths?: string[];
+  /** Reads the real signed-in account's email from wherever this CLI stores it locally (e.g. an
+   *  id_token JWT's `email` claim) — never a guess, undefined when it can't be read. */
+  accountEmailReader?: () => string | undefined;
 }
 
 const DEFAULT_CAPABILITIES: RuntimeCapability[] = ['Reasoning', 'Cancellation', 'ToolExecution', 'FileAccess'];
@@ -116,7 +119,14 @@ export class CliRuntimePlugin extends EventEmitter implements IRuntimePlugin {
   }
 
   async execute(taskPayload: Record<string, any>): Promise<Record<string, any>> {
-    const prompt = taskPayload.context?.systemPrompt || taskPayload.prompt || taskPayload.title || `${this.config.name} Execution Task`;
+    // systemPrompt is instructions, not a replacement for the actual prompt/goal text — a caller
+    // that sets both (e.g. the chat flow's persona instructions plus the user's real message via
+    // context.userMessage) needs the CLI to see both, not just whichever happened to be checked
+    // first. Task-execution callers that never set systemPrompt/userMessage are unaffected: this
+    // falls through to taskPayload.prompt exactly as before.
+    const systemPrompt = taskPayload.context?.systemPrompt;
+    const basePrompt = taskPayload.context?.userMessage || taskPayload.prompt || taskPayload.title || `${this.config.name} Execution Task`;
+    const prompt = systemPrompt ? `${systemPrompt}\n\n${basePrompt}` : basePrompt;
     const workerId = taskPayload.workerId || 'unknown-worker';
     const timeoutMs = typeof taskPayload.timeoutMs === 'number' ? taskPayload.timeoutMs : DEFAULT_EXECUTION_TIMEOUT_MS;
     const onOutputChunk: ((stream: 'stdout' | 'stderr', chunk: string) => void) | undefined = taskPayload.onOutputChunk;
@@ -211,6 +221,13 @@ export class CliRuntimePlugin extends EventEmitter implements IRuntimePlugin {
 
   getDetectionResult(): CliDetectionResult {
     return this.detectionResult;
+  }
+
+  /** Real account email, when this provider's config supplies a reader — undefined otherwise
+   *  (duck-typed by ProviderRegistry.getAccountInfo(), same pattern as ClaudeCodeRuntimePlugin). */
+  getAccountInfo(): { email?: string } | undefined {
+    const email = this.config.accountEmailReader?.();
+    return email ? { email } : undefined;
   }
 
   authenticationStatus(): { status: RuntimeAuthenticationStatus; detail?: string } {

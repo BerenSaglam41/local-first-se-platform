@@ -11,6 +11,8 @@ export interface ChatSubmitResult {
   sender?: 'ALICE' | 'SYSTEM' | 'WORKER';
   providerName?: string;
   workerName?: string;
+  /** Present only for /usage — lets the TUI render real colored bars instead of plain text. */
+  usagePanel?: import('../UsagePanel').UsagePanelData;
 }
 
 interface ChatTabProps {
@@ -60,7 +62,6 @@ export const ChatTab: React.FC<ChatTabProps> = ({ snapshot, onSubmitChatGoal, me
     { id: 'claude', name: 'Claude Code CLI' },
     { id: 'codex', name: 'Codex CLI (OpenAI)' },
     { id: 'antigravity', name: 'Antigravity AI Engine' },
-    { id: 'gemini', name: 'Gemini CLI' },
   ].map((item) => {
     const provider = snapshot.runtimeProviders.find(
       (p) => p.id === `plugin-${item.id}` || p.id === `plugin-${item.id}-cli` || p.name.toLowerCase().includes(item.id)
@@ -85,7 +86,6 @@ export const ChatTab: React.FC<ChatTabProps> = ({ snapshot, onSubmitChatGoal, me
     { label: '⭐️ Antigravity AI Engine (agy)', value: 'antigravity' },
     { label: '   Claude Code CLI (claude)', value: 'claude' },
     { label: '   Codex CLI (codex)', value: 'codex' },
-    { label: '   Gemini CLI (gemini)', value: 'gemini' },
   ];
 
   const handleSlashSelect = (item: { label: string; value: string }) => {
@@ -233,7 +233,7 @@ export const ChatTab: React.FC<ChatTabProps> = ({ snapshot, onSubmitChatGoal, me
       {(inputVal === '/' || menuMode === 'AUTH' || menuMode === 'WORKER_NAME' || menuMode === 'WORKER_PROVIDER') && (
         <Box marginTop={1} flexDirection="column" borderStyle="single" borderColor="yellow" padding={1}>
           <Text bold color="yellow">
-            INTERACTIVE MENU  /  Use UP/DOWN Arrows & ENTER to Select (OMP Style)
+            SE-OS KOMUT PALETİ  /  Yön tuşlarıyla seçin, ENTER'a basın
           </Text>
           {inputVal === '/' && menuMode === 'NONE' && (
             <SelectInput items={slashMenuItems} onSelect={handleSlashSelect} />

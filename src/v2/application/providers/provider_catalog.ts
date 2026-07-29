@@ -1,4 +1,7 @@
+import * as os from 'os';
+import * as path from 'path';
 import { CliRuntimePluginConfig } from '../plugins/cli_runtime_plugin';
+import { readEmailFromIdTokenFile } from '../plugins/jwt_claims';
 
 /**
  * The set of CLI-backed providers SE-OS knows how to detect and (if installed) run.
@@ -21,6 +24,10 @@ export const PROVIDER_CATALOG: CliRuntimePluginConfig[] = [
     command: 'codex',
     envVarName: 'CODEX_PATH',
     authStatusArgs: ['login', 'status'],
+    // Real email straight from the id_token JWT Codex itself already stores — verified this file
+    // ships a real `email` claim (~/.codex/auth.json → tokens.id_token). Payload is decoded, not
+    // the signature; no secret material is read.
+    accountEmailReader: () => readEmailFromIdTokenFile(path.join(os.homedir(), '.codex', 'auth.json'), ['tokens', 'id_token']),
     buildArgs: (prompt) => {
       const flags = process.env.CODEX_FLAGS ? process.env.CODEX_FLAGS.trim().split(/\s+/) : ['exec', '--json'];
       return [...flags, prompt];
@@ -31,7 +38,12 @@ export const PROVIDER_CATALOG: CliRuntimePluginConfig[] = [
     name: 'Antigravity AI Engine',
     command: 'agy',
     envVarName: 'AGY_PATH',
-    authProfilePaths: ['~/.gemini/antigravity-cli/settings.json'],
+    // The real credential file, not settings.json (which exists regardless of login state —
+    // e.g. for model preference — and so isn't a reliable "logged in" signal).
+    authProfilePaths: ['~/.gemini/antigravity-cli/antigravity-oauth-token'],
+    // Same JWT-decode approach as Codex — verified this file's id_token carries a real `email`
+    // claim (~/.gemini/antigravity-cli/antigravity-oauth-token → id_token).
+    accountEmailReader: () => readEmailFromIdTokenFile(path.join(os.homedir(), '.gemini', 'antigravity-cli', 'antigravity-oauth-token'), ['id_token']),
     buildArgs: (prompt) => {
       // SE-OS runs agy headlessly. Without this flag, agy asks for read_file/write permissions,
       // receives no interactive answer, exits 0 with no output, and the worker is falsely marked

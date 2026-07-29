@@ -14,6 +14,13 @@ export interface ReasoningContext {
   environment?: Record<string, string>;
   /** Optional custom system instructions passed to the provider. */
   systemPrompt?: string;
+  /**
+   * The real content the provider must actually answer, when it's distinct from `goal` (which
+   * some callers keep short for spinner/telemetry display — see ReasoningRequest.goal). If unset,
+   * the plugin falls back to `goal`. Required whenever `systemPrompt` is also set, otherwise the
+   * provider only ever sees the system instructions and never the real user input.
+   */
+  userMessage?: string;
 }
 
 export interface ReasoningRequest {

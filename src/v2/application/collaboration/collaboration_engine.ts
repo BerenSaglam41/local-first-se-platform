@@ -15,6 +15,12 @@ export class CollaborationEngine extends EventEmitter {
   private inboxMap = new Map<string, CollaborationMessage[]>();
   private outboxMap = new Map<string, CollaborationMessage[]>();
   private reviewRejectionHandler?: (taskId: string, reviewerId: string, missionId: string, feedback: string) => Promise<void>;
+  // Unresolved QUESTION rounds per (mission, worker pair) — reset the moment an ANSWER lands for
+  // that pair, so only a genuinely stuck back-and-forth accumulates. Adapted from AutoGen's
+  // MagenticOne "progress ledger" stall detection: surfaces a stall as a first-class event instead
+  // of letting two workers loop QUESTION/ANSWER indefinitely with nothing noticing.
+  private unresolvedQuestionRounds = new Map<string, number>();
+  private static readonly MAX_UNRESOLVED_ROUNDS = 5;
 
   constructor(
     private companyBus?: ICompanyBus,
@@ -61,11 +67,23 @@ export class CollaborationEngine extends EventEmitter {
     }
   }
 
+  /** Order-independent pair key: a stall between A and B is the same regardless of who asks. */
+  private stallKey(missionId: string, aId: string, bId: string): string {
+    return `${missionId}:${[aId, bId].sort().join('|')}`;
+  }
+
   async askQuestion(questionId: string, senderId: string, recipientId: string, missionId: string, question: string, taskId?: string): Promise<void> {
+    const key = this.stallKey(missionId, senderId, recipientId);
+    const rounds = (this.unresolvedQuestionRounds.get(key) || 0) + 1;
+    this.unresolvedQuestionRounds.set(key, rounds);
+    if (rounds > CollaborationEngine.MAX_UNRESOLVED_ROUNDS) {
+      this.emitEvent('CollaborationStalled', questionId, { senderId, recipientId, missionId, unresolvedRounds: rounds });
+    }
     await this.sendMessage({ id: `msg-q-${questionId}`, senderId, senderRole: 'Engineer', recipientId, messageType: 'QUESTION', missionId, taskId, summary: question, payload: { questionId, question }, timestamp: new Date().toISOString() });
   }
 
   async answerQuestion(questionId: string, senderId: string, recipientId: string, missionId: string, answer: string, taskId?: string): Promise<void> {
+    this.unresolvedQuestionRounds.delete(this.stallKey(missionId, senderId, recipientId));
     await this.sendMessage({ id: `msg-a-${questionId}`, senderId, senderRole: 'Engineer', recipientId, messageType: 'ANSWER', missionId, taskId, summary: answer, payload: { questionId, answer }, timestamp: new Date().toISOString() });
   }
 

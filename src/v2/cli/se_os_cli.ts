@@ -19,6 +19,12 @@ export class SeOsCli {
 
   async boot(configPath: string = './company.json'): Promise<void> {
     console.log(`[SE-OS Kernel v2.0] Booting local workforce processes from ${configPath}...`);
+    // Sweeps up any physical terminal windows left open by a previous run that crashed or was
+    // force-quit before its own shutdown handler ran — matched by the stable tab-title prefix
+    // every window this app opens carries, safe regardless of which process created them (see
+    // PhysicalTerminalLauncher.closeAll()'s own doc). Every fresh start is a clean slate, the
+    // same way a restarted OMP session doesn't leave orphaned windows behind.
+    await PhysicalTerminalLauncher.closeAll().catch(() => {});
     await this.kernel.boot(configPath);
     await registerDefaultProviders(this.kernel, this.providerOverrides);
     const workers = this.kernel.getWorkerStore().list();

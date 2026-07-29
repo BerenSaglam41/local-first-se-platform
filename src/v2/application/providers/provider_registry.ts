@@ -52,6 +52,18 @@ export class ProviderRegistry {
       });
   }
 
+  /**
+   * Real account fields (email/org/plan), when the underlying plugin exposes them — currently
+   * only ClaudeCodeRuntimePlugin does, via the CLI's own `claude auth status` JSON. Returns
+   * undefined for any plugin that doesn't implement getAccountInfo(), rather than fabricating a
+   * placeholder — same duck-typed pattern listProviders() already uses for getDetectionResult().
+   */
+  getAccountInfo(providerId: string): Record<string, any> | undefined {
+    const record = this.pluginSystemManager.getRegistry().listRecords().find((r) => r.manifest.id === providerId);
+    const plugin: any = record?.plugin;
+    return typeof plugin?.getAccountInfo === 'function' ? plugin.getAccountInfo() : undefined;
+  }
+
   enable(providerId: string): boolean {
     return this.pluginSystemManager.enablePlugin(providerId);
   }
