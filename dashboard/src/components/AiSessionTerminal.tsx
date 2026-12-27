@@ -1,12 +1,14 @@
 import React, { useRef, useEffect } from 'react';
-import { DashboardAiSession } from '../types/dashboard';
+import { DashboardAiSession, DashboardWorkerBriefing, DashboardTeamMessage } from '../types/dashboard';
 import { Terminal, Cpu, Zap, CheckCircle2, Wrench, Folder } from 'lucide-react';
 
 interface AiSessionTerminalProps {
   session?: DashboardAiSession;
+  briefing?: DashboardWorkerBriefing;
+  teamDiscussion?: DashboardTeamMessage[];
 }
 
-export const AiSessionTerminal: React.FC<AiSessionTerminalProps> = ({ session }) => {
+export const AiSessionTerminal: React.FC<AiSessionTerminalProps> = ({ session, briefing, teamDiscussion = [] }) => {
   const terminalEndRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -16,7 +18,7 @@ export const AiSessionTerminal: React.FC<AiSessionTerminalProps> = ({ session })
   if (!session) {
     return (
       <div className="panel-card p-3 rounded-lg flex items-center justify-center h-full text-slate-500 font-mono text-xs">
-        Select a worker to monitor AI Runtime Session
+        Select a live worker session to monitor
       </div>
     );
   }
@@ -39,6 +41,28 @@ export const AiSessionTerminal: React.FC<AiSessionTerminalProps> = ({ session })
       </div>
 
       <div className="flex-1 flex flex-col space-y-2 overflow-y-auto pr-1 font-mono text-[11px]">
+        {briefing && (
+          <div className="bg-cyan-950/20 p-2.5 rounded border border-cyan-500/30">
+            <span className="text-[10px] text-cyan-400 uppercase tracking-wider block font-bold mb-1">CEO Briefing</span>
+            <div className="text-slate-200">Phase: {briefing.phase}</div>
+            {briefing.currentIntent && <div className="text-slate-300">Intent: {briefing.currentIntent}</div>}
+            {briefing.latestReport && <div className="text-emerald-300">Report: {briefing.latestReport}</div>}
+            {briefing.collaborationSummary && <div className="text-amber-300">Team: {briefing.collaborationSummary}</div>}
+            {briefing.risks.map((risk) => <div key={risk} className="text-red-300">Risk: {risk}</div>)}
+            {briefing.needsCeoDecision && <div className="text-fuchsia-300">CEO decision requested.</div>}
+          </div>
+        )}
+
+        {teamDiscussion.length > 0 && (
+          <div className="bg-fuchsia-950/20 p-2 rounded border border-fuchsia-500/20 text-[10px]">
+            <div className="text-fuchsia-300 font-bold mb-1">TEAM DISCUSSION</div>
+            {teamDiscussion.slice(0, 6).map((message) => (
+              <div key={message.id} className="text-slate-300">[{new Date(message.timestamp).toLocaleTimeString()}] [{message.messageType}] {message.senderName} → {message.recipientName || 'TEAM'}: {message.summary}</div>
+            ))}
+          </div>
+        )}
+
+        {!session && !briefing && <div className="text-slate-500">No live worker report is available.</div>}
         {/* Prompt Box (Cursor AI Style) */}
         <div className="bg-[#090e1c] p-2.5 rounded border border-purple-500/20">
           <span className="text-[10px] text-purple-400 uppercase tracking-wider block font-bold mb-1">

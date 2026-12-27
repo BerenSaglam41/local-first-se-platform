@@ -443,6 +443,6 @@ export class WorkerExecutionEngine extends EventEmitter {
   }
 }
 function getCavemanModeInstruction(worker?: import('../../domain/employees/worker').Worker): string {
-  if (!worker || !worker.skills || !worker.skills.includes('caveman')) return '';
+  if (!worker || !worker.compactOutput) return '';
   return '[CAVEMAN MODE ACTIVE] Speak with ultra-compressed, terse, high-density technical prose. Omit all non-essential filler or marketing prose to save tokens while keeping 100% technical accuracy and complete code generation.';
 }

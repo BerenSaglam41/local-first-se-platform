@@ -4,6 +4,7 @@ import { execFileSync } from 'child_process';
 import { EventEmitter } from 'events';
 import { WorktreeInfo, MergeMetadata } from '../../contracts/igit_worktree';
 import { IEventStore } from '../../contracts/ievent_store';
+import { MergeConflictDetail } from '../../contracts/iverification_merge';
 
 export class GitWorktreeManager extends EventEmitter {
   private worktrees = new Map<string, WorktreeInfo>();
@@ -114,6 +115,60 @@ export class GitWorktreeManager extends EventEmitter {
 
   listWorktrees(): WorktreeInfo[] {
     return Array.from(this.worktrees.values());
+  }
+
+  getWorktree(worktreeId: string): WorktreeInfo | undefined {
+    return this.worktrees.get(worktreeId);
+  }
+
+  getBaseBranch(): string {
+    return this.baseBranch;
+  }
+
+  /**
+   * A real, non-mutating dry-run merge check — never touches the working directory, any branch,
+   * or HEAD. Uses `git merge-tree --write-tree <base> <branch>` (Git 2.38+), which simulates the
+   * merge purely against the object database and exits non-zero only if it produced real
+   * conflicts. On conflict, its stdout includes one `<mode> <sha> <stage>\t<path>` line per
+   * conflicting path for each of stage 1 (ancestor)/2 (ours)/3 (theirs) — this exact format is
+   * locale-independent (unlike the human-readable "CONFLICT (content): ..." line printed
+   * alongside it, which is translated under a non-English `LANG`), so file paths are parsed from
+   * it rather than from the prose message.
+   */
+  checkMergeConflicts(worktreeId: string): { conflicts: MergeConflictDetail[]; error?: string } {
+    const info = this.worktrees.get(worktreeId);
+    if (!info) return { conflicts: [], error: `No registered worktree '${worktreeId}'` };
+    if (!this.repositoryPath) return { conflicts: [], error: 'Not a Git repository — cannot check for real merge conflicts' };
+
+    try {
+      execFileSync('git', ['merge-tree', '--write-tree', this.baseBranch, info.branchName], {
+        cwd: this.repositoryPath,
+        encoding: 'utf8',
+        stdio: ['ignore', 'pipe', 'pipe'],
+      });
+      return { conflicts: [] };
+    } catch (error: any) {
+      const stdout: string = error?.stdout?.toString?.() || '';
+      const conflictingFiles = new Set<string>();
+      for (const line of stdout.split('\n')) {
+        const match = line.match(/^\d+\s+[0-9a-f]+\s+[123]\t(.+)$/);
+        if (match) conflictingFiles.add(match[1]);
+      }
+
+      if (conflictingFiles.size === 0) {
+        // git failed for a reason other than a real merge conflict (unknown branch, detached
+        // HEAD, etc.) — report that honestly instead of silently claiming "no conflicts."
+        const detail = error?.stderr?.toString?.().trim() || error.message;
+        return { conflicts: [], error: detail };
+      }
+
+      const conflicts: MergeConflictDetail[] = Array.from(conflictingFiles).map((file) => ({
+        type: 'GIT_CONFLICT',
+        file,
+        description: `Merging '${info.branchName}' into '${this.baseBranch}' conflicts in ${file}`,
+      }));
+      return { conflicts };
+    }
   }
 
   prepareMergeMetadata(worktreeId: string): MergeMetadata | null {

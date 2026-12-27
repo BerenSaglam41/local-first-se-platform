@@ -202,10 +202,11 @@ export class PhysicalTerminalLauncher {
 
     const writeBlocks = workers.map((w, idx) => {
       const varName = `workerSession${idx}`;
-      const shellCommand = PhysicalTerminalLauncher.buildWorkerShellCommand(w, terminalLog);
+      const shellCommand = PhysicalTerminalLauncher.buildWorkerShellCommand(w, terminalLog, sessionId);
       return `
         tell ${varName}
           write text (character id 3) without newline
+          delay 0.2
           write text "${toLiteral(shellCommand)}"
         end tell
       `;
@@ -233,11 +234,12 @@ export class PhysicalTerminalLauncher {
           end tell
           
           ${splitBlocks}
-          
-          delay 0.5
-          
+
+          delay 1
+
           tell mainSession
             write text (character id 3) without newline
+            delay 0.2
             write text "${toLiteral(banner)}"
           end tell
           
@@ -336,10 +338,29 @@ export class PhysicalTerminalLauncher {
     return promise;
   }
 
-  /** Real bash command text (valid shell syntax) for one worker's colored banner + live tail. */
-  private static buildWorkerShellCommand(w: Worker, terminalLog: WorkerTerminalLog): string {
+  /**
+   * The real banner+tail command, written to a script file on disk instead of typed directly.
+   *
+   * Live-reproduced root cause of the garbled/interleaved pane text (screenshot from a real
+   * /terminals run): the previous version returned the full `clear && printf '<ESC>[1;33m...'
+   * && tail -F ...` text and had iTerm2/Terminal *type* it into the pane via `write text` /
+   * `keystroke`. That text contains raw ESC (\x1b) bytes in the middle of the "typed" stream —
+   * but every interactive shell's line editor (zsh's zle, readline) treats ESC as the *start of a
+   * key-sequence* (arrow keys are ESC[A/[B/[C/[D, etc.), not as a literal character to insert.
+   * Typing `<ESC>[1;33m` into a live zle prompt makes zle try to match it against known key
+   * bindings and consume/misplace characters accordingly — producing exactly the shuffled,
+   * partial-word corruption seen live ("tail -F" arriving as "cntigl -F"), independent of any
+   * split/delay timing. Delays (see git history: a80ce69, a08ecb7, f96f52e) could never fix this
+   * because the corruption isn't a timing race, it's zle mis-parsing typed control bytes.
+   *
+   * The fix: keep the ANSI escape bytes out of anything that gets typed. They now live only in
+   * this script *file's contents*, which bash reads and prints when *executed* (no zle involved —
+   * printf writes escape bytes straight to the tty). What actually gets typed into the pane is a
+   * short, plain-ASCII, control-byte-free one-liner: `bash "/tmp/.../se-os-term-<id>.sh"`.
+   */
+  private static buildWorkerShellCommand(w: Worker, terminalLog: WorkerTerminalLog, sessionId: string): string {
     const logPath = path.resolve(terminalLog.getLogPath(w.id));
-    
+
     // Ensure that the log file directory and file exist prior to running tail
     try {
       fs.mkdirSync(path.dirname(logPath), { recursive: true });
@@ -348,19 +369,15 @@ export class PhysicalTerminalLauncher {
 
     const safeTitle = `${w.name} (${w.role})`.replace(/["'\\]/g, '');
     const providerName = (w.assignedProviderId || 'unassigned').replace(/["'\\]/g, '');
-    // Real ESC bytes (\x1b), not the literal 4-character text "\033" — see M30.25: AppleScript's
-    // own string-literal parser doesn't recognize "\0"-prefixed escapes and errors out on them. A
-    // raw ESC byte needs no interpretation at all; the terminal renders it as the same ANSI color
-    // code either way, whether it arrives via `do script` or a simulated keystroke.
     const esc = '\x1b';
-    // Literal two-character "\n" text (double backslash in this TS source), not a real newline
-    // byte — printf itself converts that text to an actual newline at runtime. A real embedded
-    // newline here would make the AppleScript `write text "..."` string literal span multiple
-    // source lines, which is exactly what made iTerm2's `write text` hang indefinitely
-    // (confirmed live: osascript timed out with -1712 "AppleEvent timed out" until this was
-    // fixed) — the same class of "real byte vs. literal escape text" confusion as M30.25's \033
-    // bug, just inverted (there it needed the real byte; here it needs the literal text).
-    return `clear && printf '${esc}[1;33m╔════════════════════════════════════════════════════════════════╗${esc}[0m\\n${esc}[1;36m ║ ${safeTitle}${esc}[0m\\n${esc}[1;35m ║ Provider: ${providerName}${esc}[0m\\n${esc}[1;33m╚════════════════════════════════════════════════════════════════╝${esc}[0m\\n\\n' && tail -F -n +1 "${logPath}"`;
+    const scriptContent = `#!/bin/bash
+clear
+printf '${esc}[1;33m╔════════════════════════════════════════════════════════════════╗${esc}[0m\n${esc}[1;36m ║ ${safeTitle}${esc}[0m\n${esc}[1;35m ║ Provider: ${providerName}${esc}[0m\n${esc}[1;33m╚════════════════════════════════════════════════════════════════╝${esc}[0m\n\n'
+exec tail -F -n 200 "${logPath}"
+`;
+    const scriptPath = path.join(os.tmpdir(), `se-os-term-${sessionId}-${w.id}.sh`);
+    fs.writeFileSync(scriptPath, scriptContent, { mode: 0o755 });
+    return `bash "${scriptPath}"`;
   }
 
   /** Escapes a real shell command's text so it can be embedded as an AppleScript string literal
@@ -432,7 +449,7 @@ export class PhysicalTerminalLauncher {
         tell application "System Events" to keystroke "d" using {command down, shift down}
         delay 0.4
       `;
-      return `${splitDown}\n${typeAndRun(PhysicalTerminalLauncher.buildWorkerShellCommand(w, terminalLog))}`;
+      return `${splitDown}\n${typeAndRun(PhysicalTerminalLauncher.buildWorkerShellCommand(w, terminalLog, sessionId))}`;
     }).join('\n');
 
     return `

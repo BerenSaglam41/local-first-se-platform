@@ -60,8 +60,14 @@ export class Worker {
   name: string;
   role: string;
   department: DepartmentType;
-  /** Explicit capabilities used for assignment; role text is descriptive only. */
+  /** Explicit capabilities used for assignment; role text is descriptive only. Never put output-
+   *  style flags (e.g. "caveman") in here — WorkerStore.findBySkill() treats every entry as a
+   *  real routable capability, so a style tag here can be matched against a QUESTION_FOR
+   *  capability by accident. Use `compactOutput` for that instead. */
   skills: string[];
+  /** Output-style preference, independent of routable capabilities — see the warning on `skills`.
+   *  Drives WorkerExecutionEngine's "CAVEMAN MODE" terse-output instruction. */
+  compactOutput = false;
   /** Optional isolated local CLI profile. Undefined intentionally means shared host login. */
   cliProfilePath?: string;
 
@@ -102,6 +108,16 @@ export class Worker {
     }
     this.activeExecution = execution;
     this.processState = 'BUSY';
+  }
+
+  /** Narrow, defensive correction for ReasoningCoordinator's fallback-provider retry: the plugin
+   *  actually running a request can change mid-flight (primary fails, a fallback plugin takes
+   *  over) without a new beginExecution() call. Without this, activeExecution.pluginId stays
+   *  pinned to the ORIGINAL plugin, so a real cancelForWorker() call during a fallback attempt
+   *  looks up and cancels the wrong (already-finished) plugin instance while the actual live
+   *  process, owned by the fallback plugin's own instance, keeps running untouched. */
+  updateActiveExecutionPluginId(pluginId: string): void {
+    if (this.activeExecution) this.activeExecution.pluginId = pluginId;
   }
 
   completeExecution(outcome: WorkerTaskOutcome, opts: { durationMs: number; filesTouched?: string[]; tokenUsage?: number; tokenUsageDetails?: import('../../application/telemetry/token_usage').TokenUsageDetails; responseSnippet?: string }): void {

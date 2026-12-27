@@ -42,11 +42,22 @@ describe('PhysicalTerminalLauncher.buildMacOSSplitPaneScript', () => {
     expect(script).toContain('keystroke "f" using {control down, command down}');
   });
 
-  it('types each worker\'s real tail command as a keystroke, not a `do script` targeting a pane', () => {
+  it('types a short, control-byte-free script invocation as a keystroke, not the raw ANSI-escape banner', () => {
     const script = PhysicalTerminalLauncher.buildMacOSSplitPaneScript(fakeWorkers, fakeTerminalLog, 'seos-test-1');
-    expect(script).toContain('Alice (Planner / Architect)');
-    expect(script).toContain('Bob (Software Engineer)');
-    expect(script).toContain('tail -F -n +1');
+    // The typed text itself must never contain a raw ESC byte — zsh/readline's line editor treats
+    // ESC as the start of a key-sequence (arrow keys, etc.), not literal text, which is what
+    // produced the live-reproduced garbled/shuffled pane text this rewrite fixes (see
+    // buildWorkerShellCommand's docstring). Only a plain `bash "/tmp/.../se-os-term-*.sh"`
+    // one-liner should be typed; the real banner+tail command lives in that script file instead.
+    expect(script).not.toContain('\x1b');
+    expect(script).toMatch(/keystroke ".*bash \\"\/.*se-os-term-seos-test-1-emp-alice\.sh\\".*"/);
+    expect(script).toMatch(/keystroke ".*bash \\"\/.*se-os-term-seos-test-1-emp-bob\.sh\\".*"/);
+
+    // The real banner + tail command must still exist, just relocated to the script file on disk.
+    const scriptPath = path.join(os.tmpdir(), 'se-os-term-seos-test-1-emp-alice.sh');
+    const scriptFileContent = fs.readFileSync(scriptPath, 'utf8');
+    expect(scriptFileContent).toContain('Alice (Planner / Architect)');
+    expect(scriptFileContent).toContain('tail -F -n 200');
   });
 
   it('produces AppleScript that actually compiles (real osacompile, no Terminal window opened)', () => {
@@ -96,6 +107,22 @@ describe('PhysicalTerminalLauncher.buildItermSplitPaneScript', () => {
   it('natively inherits the user default iTerm profile background styling (no color overrides)', () => {
     const script = PhysicalTerminalLauncher.buildItermSplitPaneScript(fakeWorkers, fakeTerminalLog, 'seos-test-1');
     expect(script).not.toContain('set background color');
+  });
+
+  it('writes a short, control-byte-free script invocation, not the raw ANSI-escape banner', () => {
+    const script = PhysicalTerminalLauncher.buildItermSplitPaneScript(fakeWorkers, fakeTerminalLog, 'seos-test-1');
+    // Same root cause as the Terminal.app path: a raw ESC byte in text handed to `write text`
+    // gets typed character-by-character into the pane's live shell, and the shell's line editor
+    // (zle) treats ESC as a key-sequence prefix rather than literal text — that's what produced
+    // the garbled/shuffled pane output live, independent of any split/delay timing.
+    expect(script).not.toContain('\x1b');
+    expect(script).toContain('bash \\"');
+    expect(script).toContain('se-os-term-seos-test-1-emp-bob.sh');
+
+    const scriptPath = path.join(os.tmpdir(), 'se-os-term-seos-test-1-emp-charlie.sh');
+    const scriptFileContent = fs.readFileSync(scriptPath, 'utf8');
+    expect(scriptFileContent).toContain('Charlie (Security & Reliability Engineer)');
+    expect(scriptFileContent).toContain('tail -F -n 200');
   });
 
   it('produces AppleScript that actually compiles (real osacompile, no iTerm2 window opened)', () => {

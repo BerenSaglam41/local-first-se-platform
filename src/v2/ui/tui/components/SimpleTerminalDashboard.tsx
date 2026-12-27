@@ -70,13 +70,11 @@ export const SimpleTerminalDashboard: React.FC<SimpleTerminalDashboardProps> = (
 
   const mainSlashItems = useMemo(() => [
     { label: 'login        Login: choose provider (Claude, Codex, Antigravity)', value: 'AUTH' },
-    { label: 'logout       Logout from OAuth provider', value: 'LOGOUT' },
     { label: 'hide         Toggle workforce output panel (Paneli Göster/Gizle)', value: 'HIDE' },
     { label: 'status       View authentication status & setup guide', value: 'STATUS' },
     { label: 'usage        Hesap bilgisi & bu oturumun token/maliyet kullanımı', value: 'USAGE' },
     { label: 'worker       Hot-swap worker AI provider (Worker-AI Ataması)', value: 'WORKER' },
     { label: 'terminals    Masaüstünde 5 adet fiziksel canlı OS terminal penceresi aç', value: 'TERMINALS' },
-    { label: 'stats        Launch local stats dashboard', value: 'STATS' },
     { label: 'clear        CEO terminal geçmişini temizle', value: 'CLEAR' },
     { label: 'version      SE-OS sürüm & runtime bilgisi', value: 'VERSION' },
     { label: 'quit         Exit SE-OS (Çıkış)', value: 'QUIT' },
@@ -130,8 +128,8 @@ export const SimpleTerminalDashboard: React.FC<SimpleTerminalDashboardProps> = (
 
       if (command.startsWith('/')) {
         const knownFullCommands = [
-          '/auth', '/login', '/logout', '/worker', '/terminals', '/windows',
-          '/status', '/stats', '/help', '/yardim', '/hide', '/output', '/start', '/baslayalim',
+          '/auth', '/login', '/worker', '/terminals', '/windows',
+          '/status', '/help', '/yardim', '/hide', '/output', '/start', '/baslayalim',
           '/quit', '/exit', '/clear', '/version', '/usage', '/kullanim'
         ];
         const firstWord = command.split(/\s+/)[0].toLowerCase();
@@ -242,7 +240,7 @@ export const SimpleTerminalDashboard: React.FC<SimpleTerminalDashboardProps> = (
       setMenuMode('NONE');
       setGoal('');
       executeCommand('/terminals', { isMenuSelection: true });
-    } else if (item.value === 'STATUS' || item.value === 'STATS') {
+    } else if (item.value === 'STATUS') {
       setMenuMode('NONE');
       setGoal('');
       executeCommand('/status', { isMenuSelection: true });
@@ -250,18 +248,6 @@ export const SimpleTerminalDashboard: React.FC<SimpleTerminalDashboardProps> = (
       setMenuMode('NONE');
       setGoal('');
       executeCommand('/usage', { isMenuSelection: true });
-    } else if (item.value === 'LOGOUT') {
-      setMenuMode('NONE');
-      setGoal('');
-      setMessages((prev) => [
-        ...prev,
-        {
-          id: `sys-${Date.now()}`,
-          sender: 'SYSTEM',
-          text: '✔ Logged out from OAuth providers.',
-          timestamp: new Date().toLocaleTimeString(),
-        },
-      ]);
     } else if (item.value === 'CLEAR') {
       setMenuMode('NONE');
       setGoal('');

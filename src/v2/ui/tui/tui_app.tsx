@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { Box, Text, useApp, useInput } from 'ink';
@@ -29,6 +30,8 @@ import { fetchClaudeUsageSummary } from '../../application/telemetry/claude_usag
 import { findAntigravityQuotaStatus } from '../../application/telemetry/antigravity_quota_reader.js';
 import { fetchAntigravityQuotaSummary } from '../../application/telemetry/antigravity_quota_api.js';
 import { UsagePanelData } from './components/UsagePanel.js';
+import { extractExistingPaths } from '../../application/reasoning/extract_existing_paths.js';
+import { getWorkerSpecialtyProfile } from '../../application/worker/worker_specialty_profiles.js';
 
 interface TuiAppProps {
   telemetryAggregator: TelemetryAggregator;
@@ -540,7 +543,10 @@ Instructions:
    + If the request is vague, ask clarifying questions or suggest technical choices.
    + When you assess that the requirements/architecture are clear enough and you feel READY to build (or the user asked to start/build), explain your architectural decision concisely and append the exact tag '[DECISION:LAUNCH_PROJECT: <finalized goal in English>]' at the very end of your response.
 4. If the user asks you to relay a question to the team (e.g. "onlara sor", "ekibe sor", "hepsine sor ne yapıyorlar") and wants each team member's OWN real answer — you have NO way to actually know what Bob, Charlie, Diana, or Eve would say, and you must NEVER invent or simulate their individual voices yourself, even as a joke or approximation. Instead, write one short sentence acknowledging the request, then end your entire response with the exact tag '[ASK_TEAM: <the question to relay, in Turkish>]' and nothing else after it. The system will really dispatch this question to each real team member's own assigned AI engine and append their genuine individual responses below yours — do this instead of answering on their behalf.
-5. Keep responses concise and formatted cleanly for a terminal display.`;
+5. If the user asks you to analyze, review, inspect, or evaluate an EXISTING project/codebase (as opposed to building something new) — you have NOT actually looked at any real files yet and must NEVER invent findings, guess at the tech stack, or describe a generic/plausible-sounding analysis as if it were real.
+   + If a real path was granted to you (see the access note below, if present), write one short sentence acknowledging the request, then end your entire response with the exact tag '[ANALYZE_PROJECT: <that exact granted path>]' and nothing else after it. The system will really have you AND the rest of the real team (Bob, Charlie, Diana, Eve) each genuinely read the real files at that path through their own file tools, from their own specialty's angle, and report real, evidence-based findings back — never fabricate this yourself.
+   + If no real path was granted (the user only referred to "the project" without a real, existing path you can see), ask them for the exact folder path first — do not proceed as if you had already looked at something.
+6. Keep responses concise and formatted cleanly for a terminal display.`;
 
       // recentHistory gives Alice real turn-to-turn continuity (previously this call sent only
       // the static persona instructions and never the user's actual message — see
@@ -550,14 +556,24 @@ Instructions:
         ? `Recent conversation so far:\n${recentHistory.map((m) => `${m.sender}: ${m.text}`).join('\n')}\n\n`
         : '';
 
+      // A real path the CEO actually typed and that genuinely exists gets a real, request-scoped
+      // --add-dir grant (see ADR-0020) — without this, Alice's own file-tool sandbox is limited to
+      // wherever this process's cwd is, and she has no way to inspect e.g. "Masaüstündeki X'i
+      // incele" even though the CEO clearly means a real folder on disk.
+      const additionalAccessPaths = extractExistingPaths(trimmedPrompt);
+      const accessGrantNote = additionalAccessPaths.length > 0
+        ? `\n\nYou have been granted real, temporary read access to: ${additionalAccessPaths.join(', ')} for this request — actually inspect it with your file tools, do not claim you lack access.`
+        : '';
+
       const reasoningRes = await kernel.getReasoningCoordinator().requestReasoning({
         requestId: `chat-${Date.now()}`,
         missionId: 'chat-mission',
         workerId: 'emp-alice',
         goal: `Alice ile konuşuluyor... ("${trimmedPrompt.slice(0, 35).replace(/\n/g, ' ')}")`,
         context: {
-          systemPrompt: chatContextPrompt,
+          systemPrompt: `${chatContextPrompt}${accessGrantNote}`,
           userMessage: `${historyBlock}User: ${trimmedPrompt}`,
+          additionalAccessPaths,
         },
       });
       if (reasoningRes.success && reasoningRes.response?.responseText) {
@@ -591,6 +607,85 @@ Instructions:
           };
         }
 
+        // Real dispatch for "analyze/review my existing project" requests — previously there was
+        // no wired action for this at all (only LAUNCH_PROJECT for NEW projects and ASK_TEAM for
+        // explicit relay requests), so Alice had nothing to do but talk generically, never reading
+        // a single real file and never involving the team — live-reported as feeling fake and like
+        // "none of them are actually doing anything." Every real worker (Alice included) now gets
+        // its own dedicated reasoning call with `workspacePath` set to the real target directory
+        // (verified to exist below), so their own file tools operate directly against it — grounded
+        // findings from real files, not a guess dressed up as analysis.
+        const analyzeMatch = rawText.match(/\[ANALYZE_PROJECT:\s*([^\]]+)\]/i);
+        if (analyzeMatch) {
+          const targetPath = analyzeMatch[1].trim();
+          const cleanText = rawText.replace(/\[ANALYZE_PROJECT:\s*[^\]]+\]/gi, '').trim();
+
+          if (!fs.existsSync(targetPath)) {
+            return {
+              success: true,
+              summary: `${cleanText}\n\n✖ '${targetPath}' bulunamadı — gerçek, var olan bir klasör yolu verin.`,
+              sender: 'ALICE',
+              providerName: aliceProviderName,
+              workerName: 'Alice',
+            };
+          }
+
+          telemetryAggregator.logMessage('INFO', `Alice dispatching a real team analysis of '${targetPath}'`);
+
+          const analysisWorkers = kernel.getWorkerStore().list();
+          const analysisAnswers = await Promise.all(analysisWorkers.map(async (worker) => {
+            let answerText: string;
+            try {
+              const analysisRes = await kernel.getReasoningCoordinator().requestReasoning({
+                requestId: `analyze-${Date.now()}-${worker.id}`,
+                missionId: 'chat-mission',
+                workerId: worker.id,
+                goal: `${worker.name} '${targetPath}' projesini inceliyor...`,
+                context: {
+                  workspacePath: targetPath,
+                  systemPrompt: `${getWorkerSpecialtyProfile(worker)}\n\nCEO, '${targetPath}' konumundaki gerçek projenin ekipçe analiz edilmesini istedi. Dosya araçlarını gerçekten kullanarak bu projeyi incele (dosya listesi, package.json/tsconfig gibi yapılandırma dosyaları, gerçek kaynak kodu, testler). Kendi uzmanlık alanından gerçek, kanıta dayalı bulgular ver — gördüğün gerçek dosya/kod referanslarıyla. Bir şey bulamıyorsan ya da göremiyorsan bunu dürüstçe söyle, asla uydurma.`,
+                  userMessage: `Projeyi analiz et: ${targetPath}`,
+                },
+              });
+              answerText = analysisRes.success && analysisRes.response?.responseText
+                ? analysisRes.response.responseText.trim()
+                : `(gerçek analiz alınamadı: ${analysisRes.error || 'bilinmeyen hata'})`;
+            } catch (err: any) {
+              answerText = `(gerçek analiz alınamadı: ${err?.message || 'bilinmeyen hata'})`;
+            }
+
+            // Same durable-recording pattern as ASK_TEAM (see ADR-0014) — a real team analysis
+            // should be just as visible in teamDiscussion/workersInbox/the event store, not only
+            // this one chat turn's display text.
+            try {
+              await kernel.getCollaborationEngine().sendMessage({
+                id: `msg-analyze-${Date.now()}-${worker.id}`,
+                senderId: worker.id,
+                senderRole: worker.role,
+                recipientId: 'emp-alice',
+                messageType: 'ANSWER',
+                missionId: 'chat-mission',
+                summary: answerText.length > 300 ? `${answerText.slice(0, 300)}…` : answerText,
+                payload: { targetPath, answer: answerText, analysis: true },
+                timestamp: new Date().toISOString(),
+              });
+            } catch {
+              // Best-effort: telemetry persistence never blocks the CEO from seeing the real findings.
+            }
+
+            return { worker, answerText };
+          }));
+
+          const analysisText = analysisAnswers.map(({ worker, answerText }) => `**${worker.name} (${worker.role}):** ${answerText}`).join('\n\n');
+          return {
+            success: true,
+            summary: `${cleanText}\n\n${analysisText}`,
+            sender: 'ALICE',
+            providerName: aliceProviderName,
+            workerName: 'Alice',
+          };
+        }
+
         const askTeamMatch = rawText.match(/\[ASK_TEAM:\s*([^\]]+)\]/i);
         if (askTeamMatch) {
           const question = askTeamMatch[1].trim();
@@ -603,6 +698,7 @@ Instructions:
           // own assigned AI engine, run concurrently (different workerIds never conflict with
           // ReasoningCoordinator's per-worker single-flight guard). Never Alice speaking for them.
           const teamAnswers = await Promise.all(teamWorkers.map(async (worker) => {
+            let answerText: string;
             try {
               const askRes = await kernel.getReasoningCoordinator().requestReasoning({
                 requestId: `ask-team-${Date.now()}-${worker.id}`,
@@ -610,19 +706,49 @@ Instructions:
                 workerId: worker.id,
                 goal: `${worker.name} CEO'nun ekip sorusunu yanıtlıyor...`,
                 context: {
-                  systemPrompt: `Sen ${worker.name}, SE-OS ekibinde ${worker.role}. CEO (patron) sana Alice aracılığıyla bir soru iletti. Kendi bakış açından, kısa (2-4 cümle), doğal ve dürüst şekilde Türkçe yanıtla. Şu an elinde aktif bir görev yoksa bunu olduğu gibi söyle, uydurma.`,
+                  // Previously instructed "if idle, just say so as-is" — this directly primed the
+                  // exact generic "iyiyim, aktif görevim yok" boilerplate every worker converged
+                  // on regardless of the actual question (real, live-reported: responses read as
+                  // identical status pings, not like a colleague actually reacting to what was
+                  // asked). Now requires genuinely engaging with the question's real content from
+                  // that worker's own specialty angle — idleness must still never be fabricated as
+                  // active work, but it can no longer be used as an excuse to skip the question.
+                  systemPrompt: `Sen ${worker.name}, SE-OS ekibinde ${worker.role}. CEO (patron) az önce ekibe şu soruyu sordu: "${question}" — Alice bu soruyu sana iletti.
+
+Gerçek bir meslektaş gibi yanıtla: soruyu gerçekten düşün, kendi uzmanlık alanın ("${worker.role}") açısından somut bir gözlem, fikir ya da öneri paylaş — "şunu sordu, ben de şöyle düşünüyorum" tarzında. Sadece "iyiyim, aktif görevim yok" gibi şablon bir durum raporu verme; soruya dair gerçekten bir şey söylemiş ol.
+
+Şu an elinde aktif bir görev yoksa bunu uydurmadan söyle — ama bunu tek cümlede geçiştirip soruyu görmezden gelme; yine de kendi rolün açısından sorunun konusuna dair gerçek bir görüş ekle. 2-4 cümle, doğal, samimi, Türkçe.`,
                   userMessage: question,
                 },
               });
-              return {
-                worker,
-                answerText: askRes.success && askRes.response?.responseText
-                  ? askRes.response.responseText.trim()
-                  : `(gerçek yanıt alınamadı: ${askRes.error || 'bilinmeyen hata'})`,
-              };
+              answerText = askRes.success && askRes.response?.responseText
+                ? askRes.response.responseText.trim()
+                : `(gerçek yanıt alınamadı: ${askRes.error || 'bilinmeyen hata'})`;
             } catch (err: any) {
-              return { worker, answerText: `(gerçek yanıt alınamadı: ${err?.message || 'bilinmeyen hata'})` };
+              answerText = `(gerçek yanıt alınamadı: ${err?.message || 'bilinmeyen hata'})`;
             }
+
+            // Record the answer as a real, durable CollaborationMessage — without this, a CEO
+            // broadcast Q&A only ever existed as chat text in this one TUI session: invisible to
+            // teamDiscussion, workersInbox/workersOutbox, and the event store. A persistence
+            // failure here must never erase the real answer already obtained above.
+            try {
+              await kernel.getCollaborationEngine().sendMessage({
+                id: `msg-ceo-ask-${Date.now()}-${worker.id}`,
+                senderId: worker.id,
+                senderRole: worker.role,
+                recipientId: 'emp-alice',
+                messageType: 'ANSWER',
+                missionId: 'chat-mission',
+                summary: answerText.length > 300 ? `${answerText.slice(0, 300)}…` : answerText,
+                payload: { question, answer: answerText, broadcast: true },
+                timestamp: new Date().toISOString(),
+              });
+            } catch {
+              // Best-effort: telemetry persistence never blocks the CEO from seeing the real answer.
+            }
+
+            return { worker, answerText };
           }));
 
           const teamAnswersText = teamAnswers.map(({ worker, answerText }) => `**${worker.name}:** ${answerText}`).join('\n\n');

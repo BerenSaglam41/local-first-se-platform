@@ -67,6 +67,31 @@ export interface TelemetryAiSessionInfo {
   startedAt: string;
 }
 
+export interface TelemetryWorkerBriefing {
+  workerId: string;
+  workerName: string;
+  role: string;
+  phase: 'IDLE' | 'EXECUTING' | 'COMPLETED' | 'FAILED' | 'INTERRUPTED';
+  currentIntent?: string;
+  latestReport?: string;
+  decision?: string;
+  risks: string[];
+  collaborationSummary?: string;
+  needsCeoDecision: boolean;
+}
+
+export interface TelemetryTeamMessage {
+  id: string;
+  senderId: string;
+  senderName: string;
+  recipientId?: string;
+  recipientName?: string;
+  messageType: string;
+  summary: string;
+  taskId?: string;
+  timestamp: string;
+}
+
 export interface TelemetryUsageSummary {
   inputTokens: number;
   outputTokens: number;
@@ -93,6 +118,8 @@ export interface TelemetrySnapshot {
   tasks: TelemetryTaskNode[];
   workers: TelemetryWorkerInfo[];
   aiSessions: TelemetryAiSessionInfo[];
+  workerBriefings: TelemetryWorkerBriefing[];
+  teamDiscussion: TelemetryTeamMessage[];
   fileEvents: TelemetryFileEvent[];
   verification?: VerificationResult;
   usage: TelemetryUsageSummary;

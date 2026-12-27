@@ -6,6 +6,74 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 
+## [v2.0.0-m30.59] - 2026-07-31
+
+### Added (Real Team Dispatch for "Analyze My Existing Project" — see ADR-0022)
+- **Missing Action Identified**: Live-reported — "Alice geçici yalan cevaplar veriyor gibi, kimseye bir şey sormuyor, hiçbiri yaptığı yok." Traced to a genuine gap, not a bug: the CEO chat only had two real actions wired (LAUNCH_PROJECT for building something new, ASK_TEAM for explicit relay requests) — "analyze/review my existing project" matched neither, so Alice just talked generically, never reading a real file and never involving the team.
+- **Fix**: Added a fourth real action, `[ANALYZE_PROJECT: <path>]`. When the CEO names a real, existing path and asks for analysis, all five real workers (Alice included) each get a dedicated `requestReasoning()` call with `workspacePath` set to the real target directory — genuine, per-specialty findings grounded in files they actually read, recorded durably via the same `CollaborationEngine` pattern ASK_TEAM already uses.
+- Added `tests/v2/reliability/analyze_project_real_dispatch.test.ts`, mirroring `ask_team_real_dispatch.test.ts`'s real concurrent-dispatch verification approach.
+
+## [v2.0.0-m30.58] - 2026-07-30
+
+### Added (Scoped `--add-dir` Access Grant for the CEO Chat — see ADR-0020)
+- **Real Access Gap Closed**: The CEO chat's conversational Alice call never set a workspace path, so the real `claude` CLI's own file-tool sandbox scoped access to the process's own cwd (the SE-OS repo root) — a CEO asking Alice to inspect an existing project elsewhere on disk (e.g. Desktop) got an honest "I don't have access," with no way to actually grant it. Live-reported by a real user during real usage.
+- **Fix**: Added `ReasoningContext.additionalAccessPaths`, mapped to the real `claude --add-dir <dir>` flag. A new `extractExistingPaths()` helper scans the CEO's chat message for a real, currently-existing absolute or `~`-relative path and grants exactly that directory for that one request — nothing is granted for messages that don't reference something real, and nothing persists across turns.
+- Added `tests/v2/reliability/add_dir_access_grant.test.ts` (7 cases) — verified to fail against the pre-fix code before confirming the fix.
+
+### Fixed (ASK_TEAM Answers Read as Templated Status Pings, Not Real Engagement — see ADR-0021)
+- **Root Cause**: The ASK_TEAM system prompt explicitly told each worker "if idle, just say so as-is" — which primed every idle worker to converge on the same minimal "iyiyim, aktif görevim yok" boilerplate regardless of the actual question, reported live as not feeling like a genuine team discussion.
+- **Fix**: Rewrote the prompt to require a genuine, specialty-flavored reaction to the question's real content, while keeping the existing honesty constraint (idleness is still never fabricated as active work) — idleness can no longer be used as an excuse to skip engaging with the question.
+
+## [v2.0.0-m30.57] - 2026-07-30
+
+### Fixed (Shipped Example Plugin Never Actually Loaded — found by running a real project — see ADR-0019)
+- **Four Stacked Real Bugs**: `plugins/claude-cli` (the one dynamic plugin this repo ships) failed to load on every real boot, silently (caught, only ever logged a warning). Found by actually running `Kernel.boot()` end-to-end, not by reading code — ts-jest (every other test's transform) masks this entire bug class since it fully compiles TypeScript, unlike Node's native type-stripping, which is how `DynamicPluginLoader` actually executes a plugin's raw `.ts` entry point at runtime.
+  1. Relative imports missing explicit `.ts` extensions (required by real Node ESM resolution).
+  2. TypeScript parameter-property constructor shorthand — unsupported under Node's type-stripping (strips annotations only, never transforms code).
+  3. A plain (non-`type`) import of purely type-only bindings from a contracts file — fails at runtime once the target module's type-only exports are stripped away.
+  4. `__dirname` (a CommonJS-only global) referenced directly in a file that actually runs as real ESM.
+- **Fixed all four** in the plugin's own source. Verified: `DynamicPluginLoader.loadPluginsFromDirectory('./plugins')` now returns `['plugin-claude-cli']` instead of `[]`.
+- **A fifth wrinkle**: fixing the `.ts`-extension bug regressed two pre-existing tests (`dynamic_plugin_loader.test.ts`, `milestone4_claude_plugin.test.ts`) — Jest routes even a genuinely dynamic `import()` through its own ts-jest compile, which rejects `.ts`-extensioned specifiers by default. Fixed by removing the plugin's redundant `plugin.json` file read entirely (its fallback was already identical to the real file, sidestepping `__dirname`/`import.meta` in one move) and adding a scoped `allowImportingTsExtensions`/`noEmit` override to `jest.config.cjs`'s ts-jest transform — the real `npm run build` still uses a separate, unmodified `tsc -p .`.
+- Added `tests/v2/reliability/dynamic_plugin_loader_real_ts_execution.test.ts` — spawns a real `node --experimental-strip-types` subprocess (the only way to actually exercise this bug class); verified to fail against the pre-fix code before confirming the fix.
+
+### Fixed (Scratchpad Verification Tooling)
+- While driving a real end-to-end project run to verify the workforce's output quality, found and fixed a bundling gap in an ad-hoc verification script (missing the real `require` shim banner + missing `sqlite` externalization) — not a product bug, but worth noting: it confirmed the *actual* shipped `npm run build` output already handles this correctly.
+
+## [v2.0.0-m30.56] - 2026-07-30
+
+### Fixed (mergePrepare Always Reported "Can Merge: true" — see ADR-0018)
+- **Decorative Merge Check Made Real**: `SeOsCli.mergePrepare()` used to call `MergeEngine.prepareMergePlan()` with a hardcoded branch name (`'feature/mission-01/bob'`, only accidentally right for that exact mission/worker pair) and no conflicts argument at all — so it reported `canMerge: true` regardless of the real worktree's actual state, or even whether the named worktree existed.
+- **Real Fix**: Added `GitWorktreeManager.checkMergeConflicts()` — a real, non-mutating dry run via `git merge-tree --write-tree <base> <branch>` that never touches the working directory, any branch, or `HEAD`. `mergePrepare` now looks up the worktree's real branch name and passes the real, computed conflict list; it honestly refuses to fabricate a plan for an unregistered worktree id.
+- The real, automated merge path (`GitWorktreeManager.commitAndMerge()`, used by the actual mission pipeline) was already confirmed correct — this defect was confined to the manual CLI preview command.
+- Added `tests/v2/reliability/git_merge_conflict_detection.test.ts` (3 cases, isolated scratch repo, never the real project repo): genuine conflict detection with the correct file path, a clean-merge case, and an honest-error case for an unregistered worktree — plus confirms the check leaves the repository byte-for-byte unchanged.
+
+## [v2.0.0-m30.55] - 2026-07-30
+
+### Fixed (Fallback-Provider Cancellation Targeted the Wrong Plugin — see ADR-0017)
+- **Real Process Left Running After a "Successful" Cancel**: `ReasoningCoordinator`'s fallback-provider retry never updated `worker.activeExecution.pluginId` away from the original (already-failed) primary plugin. A real `cancelForWorker()` call made while a fallback provider was actually running looked up and cancelled the wrong, already-finished plugin instance — a guaranteed no-op — while the real, currently-running process (owned by the fallback plugin's own instance) kept running untouched, even though the call reported `cancelled: true`.
+- **Fix**: Added `Worker.updateActiveExecutionPluginId()`; the fallback loop now calls it before each retry attempt, so `activeExecution.pluginId` always names whichever plugin is actually running the request.
+- Added `tests/v2/reliability/reasoning_fallback_cancellation.test.ts` — verified to fail against the pre-fix code before confirming the fix.
+
+## [v2.0.0-m30.54] - 2026-07-30
+
+### Fixed (Exact-Match Priority in Capability Routing — see ADR-0016)
+- **Verification Capability Ambiguity Resolved**: `WorkerStore.findBySkill()` now checks for an exact tag match across all candidates before ever falling back to substring matching. Previously, a generic capability word that was one worker's *exact* tag (Charlie's `'verification'`) could still lose to a different worker's merely-substring-containing compound tag (Eve's `'release verification'` / `'verification-before-completion'`) whenever the exact-match worker was busy — silently routing a security/reliability verification question to the release-verification specialist instead.
+- **General, Not a One-Off Tag Rename**: This is an algorithmic fix, not a text edit — any future worker pair whose honest capability tags happen to share a word is protected by the same exact-match-first rule.
+- Added `tests/v2/worker_store_find_by_skill.test.ts` (6 cases) covering exact-match priority under busy/idle states, compound-tag disambiguation, and regression coverage for existing single-owner routing (`'backend'`).
+
+## [v2.0.0-m30.53] - 2026-07-30
+
+### Fixed (Worker Routing, Collaboration Visibility, Terminal Log Integrity — see ADR-0014, ADR-0015)
+- **Security Question Misrouting**: Removed the duplicate `'security-threat-model'` capability tag from Alice (Planner/Architect) — it now lives only on Charlie (Security & Reliability Engineer), so `WorkerStore.findBySkill()` can no longer route a real security question to Alice just because Charlie happened to be busy.
+- **Diana Role Text Drift**: Aligned Diana's `role` field to `"QA, Accessibility & Visual Verification Engineer"`, matching the `SPECIALTY:` line actually sent to her real provider — the UI-facing label and the LLM-facing briefing no longer disagree.
+- **Output-Style Tag Removed From Capability Routing**: Added `Worker.compactOutput: boolean`, independent of `skills`. The `'caveman'` (terse-output) tag no longer lives inside the same array `findBySkill()` uses for real question routing.
+- **Silent Stall/Conflict Signals**: `TelemetryAggregator` now logs `CollaborationStalled`, `TaskAutoRepairBlocked`, `ReviewRejected`, and `TaskConflictDetected` at `WARN` instead of `INFO`, so they no longer look identical to routine progress in the CEO's own console feed.
+- **CEO Broadcast Q&A Now Durable**: The `[ASK_TEAM: ...]` feature's real per-worker answers are now recorded through `CollaborationEngine.sendMessage()`, making them visible in `teamDiscussion`, `workersInbox`/`workersOutbox`, and the event store instead of existing only as one TUI session's chat text.
+- **Team Discussion Timestamps Rendered**: Both the TUI (`ChatTab.tsx`) and web dashboard (`AiSessionTerminal.tsx`) TEAM DISCUSSION panels now print each message's already-populated `timestamp` field.
+- **Test Suite No Longer Pollutes Real Worker Logs**: `Kernel.boot()` now isolates `WorkerTerminalLog` to a per-test-process temp directory under `NODE_ENV=test`, so running `npm test` can no longer append fake CLI fixture output into the same `./.se_workspaces/logs/*.log` files a live `/terminals` session tails.
+- **Physical Terminals No Longer Replay Full Log History**: Changed `tail -F -n +1` to `tail -F -n 200` in the generated per-worker terminal script, matching `WorkerTerminalLog.readTail()`'s own default — a freshly opened terminal now shows recent context instead of a session's entire multi-day history.
+- **One-Time Log Hygiene**: Cleared pre-existing test-fixture pollution from the 5 real worker log files and removed two orphaned log files with no live owner.
+
 ## [v2.0.0-m30.52] - 2026-07-29
 
 ### Fixed (iTerm2 Target Window Closure Bug via ID-Based Isolation)

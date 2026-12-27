@@ -140,6 +140,14 @@ export class ClaudeCodeRuntimePlugin extends EventEmitter implements IRuntimePlu
     if (conversationSessionId) {
       args.push(isResume ? '--resume' : '--session-id', conversationSessionId);
     }
+    // Real `claude --add-dir <dir>` flag (verified: `claude --help`) — the CLI's own file-tool
+    // sandbox is scoped to `cwd` by default, a deliberate safety boundary (see ADR-0020), so a
+    // worker asked to inspect something outside its isolated workspace has no access to it unless
+    // explicitly granted here, per request, by the caller (never widened beyond what was asked).
+    const additionalAccessPaths: string[] = taskPayload.context?.additionalAccessPaths || [];
+    for (const dir of additionalAccessPaths) {
+      args.push('--add-dir', dir);
+    }
 
     try {
       const result = await runCliProcess(this.spawner, executablePath, args, timeoutMs, onOutputChunk, (child) =>

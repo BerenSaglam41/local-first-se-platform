@@ -16,6 +16,9 @@ export const TerminalsTab: React.FC<TerminalsTabProps> = ({ snapshot }) => {
   const activeSession = currentWorker
     ? (Array.isArray(snapshot.aiSessions) ? snapshot.aiSessions : []).find((s) => s.workerId === currentWorker.id)
     : undefined;
+  const briefing = currentWorker
+    ? snapshot.workerBriefings.find((item) => item.workerId === currentWorker.id)
+    : undefined;
 
   // Worker lists can change while a mission starts/stops. Keep the selected index valid so a
   // terminal tab opened during that transition cannot address a stale worker.
@@ -63,7 +66,7 @@ export const TerminalsTab: React.FC<TerminalsTabProps> = ({ snapshot }) => {
         <Box marginTop={1} flexDirection="column" borderStyle="double" borderColor="green" padding={1}>
           <Box justifyContent="space-between">
             <Text bold color="green">
-              TERMINAL: {currentWorker.name} ({currentWorker.role}) — {currentWorker.assignedProvider}
+              WORKER ACTIVITY: {currentWorker.name} ({currentWorker.role}) — {currentWorker.assignedProvider}
             </Text>
             <Text color="gray">{currentWorker.terminalPane}</Text>
           </Box>
@@ -74,7 +77,7 @@ export const TerminalsTab: React.FC<TerminalsTabProps> = ({ snapshot }) => {
 
           {/* Streaming Output Box — real per-worker terminal log tail, or an honest empty state */}
           <Box marginTop={1} flexDirection="column" borderStyle="single" borderColor="gray" padding={1}>
-            <Text bold color="yellow">REAL TERMINAL LOG (tail):</Text>
+            <Text bold color="yellow">REAL PROCESS OUTPUT (tail):</Text>
             {activeSession && Array.isArray(activeSession.streamingOutput) && activeSession.streamingOutput.length > 0 ? (
               activeSession.streamingOutput.map((line, idx) => (
                 <Text key={idx} color={line.startsWith('[exit 0]') ? 'green' : line.startsWith('[exit') ? 'red' : 'white'}>
@@ -84,6 +87,17 @@ export const TerminalsTab: React.FC<TerminalsTabProps> = ({ snapshot }) => {
             ) : (
               <Text color="gray">(no output yet — this worker hasn't run a task in this session)</Text>
             )}
+          </Box>
+
+          <Box marginTop={1} flexDirection="column" borderStyle="single" borderColor="cyan" padding={1}>
+            <Text bold color="cyan">CEO BRIEFING:</Text>
+            {briefing?.currentIntent ? <Text color="white">Intent: {briefing.currentIntent}</Text> : null}
+            {briefing?.latestReport ? <Text color="green">Report: {briefing.latestReport}</Text> : null}
+            {briefing?.collaborationSummary ? <Text color="yellow">Team: {briefing.collaborationSummary}</Text> : null}
+            {briefing?.risks.map((risk) => <Text key={risk} color="red">Risk: {risk}</Text>)}
+            {!briefing?.currentIntent && !briefing?.latestReport && !briefing?.collaborationSummary && !briefing?.risks.length ? (
+              <Text color="gray">No evidence-backed executive report is available for this worker yet.</Text>
+            ) : null}
           </Box>
 
           <Box marginTop={1} justifyContent="space-between">

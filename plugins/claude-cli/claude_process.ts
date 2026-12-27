@@ -12,9 +12,18 @@ export class ClaudeProcess extends EventEmitter {
   private child: ChildProcess | null = null;
   private pid: number = 0;
   private isAlive: boolean = false;
+  private executablePath: string;
+  private args: string[];
 
-  constructor(private executablePath: string = 'claude', private args: string[] = []) {
+  // Explicit body assignment, not a TS parameter-property shorthand: this plugin is loaded via a
+  // real dynamic import() of its raw .ts source (see DynamicPluginLoader), which runs under
+  // Node's native type-stripping — that mode strips type annotations only and does not support
+  // the parameter-property constructor shorthand (`constructor(private x: T)`), since it would
+  // require actually transforming code, not just stripping types.
+  constructor(executablePath: string = 'claude', args: string[] = []) {
     super();
+    this.executablePath = executablePath;
+    this.args = args;
   }
 
   spawnProcess(customArgs?: string[]): number {

@@ -133,9 +133,10 @@ export const ChatTab: React.FC<ChatTabProps> = ({ snapshot, onSubmitChatGoal, me
     setSelectedWorkerId('');
     handleSend(`/worker ${workerName} ${item.value}`);
   };
-  const teamMessages = kernel
-    ? kernel.getWorkerStore().list().flatMap((worker) => kernel.getCollaborationEngine().getInbox(worker.id).map((message) => ({ ...message, recipientName: worker.name }))).slice(-8)
-    : [];
+  const teamMessages = snapshot.teamDiscussion.slice(0, 8);
+  const executiveBriefings = snapshot.workerBriefings.filter((briefing) =>
+    briefing.currentIntent || briefing.latestReport || briefing.collaborationSummary || briefing.risks.length > 0
+  ).slice(0, 8);
   const handleSend = (val: string) => {
     if (submitting) return;
     const text = val.trim();
@@ -145,8 +146,9 @@ export const ChatTab: React.FC<ChatTabProps> = ({ snapshot, onSubmitChatGoal, me
 
     if (text.startsWith('/')) {
       const knownFullCommands = [
-        '/auth', '/login', '/logout', '/worker', '/terminals', '/windows',
-        '/status', '/stats', '/help', '/yardim', '/hide', '/output', '/start', '/baslayalim'
+        '/auth', '/login', '/worker', '/terminals', '/windows',
+        '/status', '/help', '/yardim', '/hide', '/output', '/start', '/baslayalim',
+        '/usage', '/kullanim', '/clear', '/version', '/quit', '/exit'
       ];
       const firstWord = text.split(/\s+/)[0].toLowerCase();
       const isKnownFullCommand = knownFullCommands.includes(firstWord);
@@ -168,7 +170,7 @@ export const ChatTab: React.FC<ChatTabProps> = ({ snapshot, onSubmitChatGoal, me
     const pendingMsg: ChatMessage = {
       id: pendingId,
       sender: 'SYSTEM',
-      text: 'Dispatched to workers, running...',
+      text: 'CTO is coordinating the workforce; waiting for a real executive report...',
       timestamp: new Date().toLocaleTimeString(),
       pending: true,
     };
@@ -206,7 +208,7 @@ export const ChatTab: React.FC<ChatTabProps> = ({ snapshot, onSubmitChatGoal, me
       <Text bold color="green">
         COMMAND CENTER  /  Tell the team what to build or change
       </Text>
-      <Text color="gray">You are the owner. SE-OS plans the work, assigns the right engineer, and reports the result here.</Text>
+      <Text color="gray">You are the CEO. The CTO layer coordinates the team and reports decisions, risks, and progress here.</Text>
 
       {/* Chat Messages Log */}
       <Box marginTop={1} flexDirection="column" borderStyle="single" borderColor="cyan" padding={1} height={12}>
@@ -220,13 +222,29 @@ export const ChatTab: React.FC<ChatTabProps> = ({ snapshot, onSubmitChatGoal, me
       </Box>
 
       <Box marginTop={1} flexDirection="column" borderStyle="single" borderColor="magenta" padding={1}>
-        <Text bold color="magenta">TEAM MAILBOX  /  Questions, answers, reviews</Text>
+        <Text bold color="magenta">TEAM DISCUSSION  /  Worker-to-worker coordination</Text>
         {teamMessages.length === 0 ? (
-          <Text color="gray">No worker messages yet. They will appear here when the team coordinates.</Text>
+          <Text color="gray">No real team messages have been recorded yet.</Text>
         ) : teamMessages.map((message) => (
           <Text key={message.id} color={message.messageType === 'QUESTION' ? 'yellow' : message.messageType === 'ANSWER' ? 'green' : 'gray'}>
-            [{message.messageType}] {message.senderId} → {message.recipientName}: {message.summary}
+            [{new Date(message.timestamp).toLocaleTimeString()}] [{message.messageType}] {message.senderName} → {message.recipientName || 'TEAM'}: {message.summary}
           </Text>
+        ))}
+      </Box>
+
+      <Box marginTop={1} flexDirection="column" borderStyle="single" borderColor="cyan" padding={1}>
+        <Text bold color="cyan">CEO BRIEFING  /  Evidence-backed workforce reports</Text>
+        {executiveBriefings.length === 0 ? (
+          <Text color="gray">No worker activity has produced an executive report yet.</Text>
+        ) : executiveBriefings.map((briefing) => (
+          <Box key={briefing.workerId} flexDirection="column">
+            <Text color="white">{briefing.workerName} ({briefing.role}) [{briefing.phase}]</Text>
+            {briefing.currentIntent ? <Text color="gray">  Intent: {briefing.currentIntent}</Text> : null}
+            {briefing.latestReport ? <Text color="green">  Report: {briefing.latestReport}</Text> : null}
+            {briefing.collaborationSummary ? <Text color="yellow">  Team: {briefing.collaborationSummary}</Text> : null}
+            {briefing.risks.map((risk) => <Text key={risk} color="red">  Risk: {risk}</Text>)}
+            {briefing.needsCeoDecision ? <Text color="magenta">  CEO decision requested.</Text> : null}
+          </Box>
         ))}
       </Box>
 
@@ -267,7 +285,7 @@ export const ChatTab: React.FC<ChatTabProps> = ({ snapshot, onSubmitChatGoal, me
         />
       </Box>
       <Box marginTop={0}>
-        <Text color="gray">Enter = send goal  ·  ESC = overview  ·  Tab = next tab  {submitting ? '·  The team is working…' : ''}</Text>
+        <Text color="gray">Enter = send CEO goal  ·  ESC = overview  ·  Tab = next tab  {submitting ? '·  The team is working…' : ''}</Text>
       </Box>
     </Box>
   );

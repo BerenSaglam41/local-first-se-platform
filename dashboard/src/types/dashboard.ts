@@ -35,6 +35,14 @@ export interface DashboardToolCall {
   status: 'SUCCESS' | 'FAILED';
 }
 
+export interface DashboardArtifact {
+  artifactId: string;
+  type: 'CREATED_FILE' | 'MODIFIED_FILE' | 'EXECUTION_LOG' | 'REASONING_SUMMARY';
+  path: string;
+  contentSnippet?: string;
+  sizeBytes: number;
+}
+
 export interface DashboardAiSession {
   sessionId: string;
   workerId: string;
@@ -49,6 +57,31 @@ export interface DashboardAiSession {
   workspacePath: string;
   status: 'IDLE' | 'STREAMING' | 'COMPLETED' | 'FAILED';
   startedAt: string;
+}
+
+export interface DashboardWorkerBriefing {
+  workerId: string;
+  workerName: string;
+  role: string;
+  phase: 'IDLE' | 'EXECUTING' | 'COMPLETED' | 'FAILED' | 'INTERRUPTED';
+  currentIntent?: string;
+  latestReport?: string;
+  decision?: string;
+  risks: string[];
+  collaborationSummary?: string;
+  needsCeoDecision: boolean;
+}
+
+export interface DashboardTeamMessage {
+  id: string;
+  senderId: string;
+  senderName: string;
+  recipientId?: string;
+  recipientName?: string;
+  messageType: string;
+  summary: string;
+  taskId?: string;
+  timestamp: string;
 }
 
 export interface DashboardDomainEvent {
@@ -94,6 +127,8 @@ export interface SystemTerminalLog {
 }
 
 export interface DashboardState {
+  dataSource: 'LIVE' | 'UNAVAILABLE';
+  connectionError?: string;
   projectId: string;
   businessGoal: string;
   projectStatus: 'IDLE' | 'PLANNING' | 'EXECUTING' | 'COMPLETED' | 'FAILED';
@@ -103,6 +138,8 @@ export interface DashboardState {
   tasks: DashboardTaskNode[];
   workers: DashboardWorker[];
   aiSessions: DashboardAiSession[];
+  workerBriefings: DashboardWorkerBriefing[];
+  teamDiscussion: DashboardTeamMessage[];
   eventStream: DashboardDomainEvent[];
   fileChanges: GitFileChange[];
   verification: DashboardVerificationStatus;

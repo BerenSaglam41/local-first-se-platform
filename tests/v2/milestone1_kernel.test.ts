@@ -40,7 +40,7 @@ describe('SE-OS v2.0 Milestone 1 — Kernel Bootstrap Suite', () => {
     expect(workers[2].name).toBe('Charlie');
     expect(workers[2].role).toBe('Security & Reliability Engineer');
     expect(workers[3].name).toBe('Diana');
-    expect(workers[3].role).toBe('QA & Accessibility Engineer');
+    expect(workers[3].role).toBe('QA, Accessibility & Visual Verification Engineer');
     expect(workers[4].name).toBe('Eve');
     expect(workers[4].role).toBe('Research & Release Verification Engineer');
   });

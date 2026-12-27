@@ -15,6 +15,15 @@ export interface ReasoningContext {
   /** Optional custom system instructions passed to the provider. */
   systemPrompt?: string;
   /**
+   * Real, existing directories outside `workspacePath` the provider CLI is explicitly allowed to
+   * read (maps to the real `claude --add-dir <dir>` flag). A CLI-backed provider's own sandbox
+   * scopes file tool access to its `cwd` by default — this is a deliberate safety boundary, not a
+   * bug (see ADR-0020) — so a worker asked to inspect something outside its isolated workspace
+   * (e.g. "look at my project on the Desktop") has no access to it unless the caller grants it
+   * here, explicitly, per request. Never widen this beyond what the current request actually needs.
+   */
+  additionalAccessPaths?: string[];
+  /**
    * The real content the provider must actually answer, when it's distinct from `goal` (which
    * some callers keep short for spinner/telemetry display — see ReasoningRequest.goal). If unset,
    * the plugin falls back to `goal`. Required whenever `systemPrompt` is also set, otherwise the

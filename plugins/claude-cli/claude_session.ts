@@ -1,4 +1,4 @@
-import { ClaudeProcess } from './claude_process';
+import { ClaudeProcess } from './claude_process.ts';
 
 export interface SessionInfo {
   sessionId: string;
@@ -11,8 +11,15 @@ export interface SessionInfo {
 export class ClaudeSession {
   private process: ClaudeProcess;
   private info: SessionInfo;
+  readonly sessionId: string;
+  readonly workerId: string;
 
-  constructor(public readonly sessionId: string, public readonly workerId: string) {
+  // See claude_process.ts's docstring: parameter-property constructor shorthand isn't supported
+  // under Node's native type-stripping, which is how this plugin actually runs (dynamic import()
+  // of raw .ts source).
+  constructor(sessionId: string, workerId: string) {
+    this.sessionId = sessionId;
+    this.workerId = workerId;
     this.process = new ClaudeProcess();
     const pid = this.process.spawnProcess();
     this.info = {

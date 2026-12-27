@@ -292,6 +292,24 @@ export class MissionExecutionOrchestrator extends EventEmitter {
 
         await Promise.all(promises);
 
+        // ConflictDetector existed but had no caller anywhere in the codebase — parallel-file-edit
+        // warnings were computed by nothing. Feed it the files each task in this wave *actually*
+        // touched (from its execution report) rather than a speculative pre-declared file list,
+        // since MissionTask has no such field and the report is ground truth.
+        if (this.collaborationEngine) {
+          const activeTasks = batchToRun
+            .map((task) => {
+              const report = reports[task.id];
+              const targetFiles = [...(report?.filesCreated || []), ...(report?.filesModified || [])];
+              return { id: task.id, targetFiles, assignedWorkerId: task.assignedWorkerId };
+            })
+            .filter((entry) => entry.targetFiles.length > 0);
+          const conflicts = this.collaborationEngine.getConflictDetector().detectConflicts(activeTasks);
+          for (const warning of conflicts) {
+            this.emitEvent('TaskConflictDetected', warning.taskId, warning);
+          }
+        }
+
         // Do not leave dependent workers looking idle after an upstream failure. Propagate a
         // truthful BLOCKED state through the dependency graph so the CEO sees why they did not
         // start and can retry/continue the right task instead of assuming a process crashed.

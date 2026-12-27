@@ -160,6 +160,10 @@ export class ReasoningCoordinator extends EventEmitter {
             primaryPluginId: finalPluginId,
             fallbackPluginId: fbPlugin.metadata().id,
           });
+          // Without this, cancelForWorker() would still look up the ORIGINAL (already-finished)
+          // plugin during this fallback attempt and silently fail to cancel the real, currently
+          // running process — see Worker.updateActiveExecutionPluginId's own docstring.
+          worker?.updateActiveExecutionPluginId(fbPlugin.metadata().id);
           try {
             const fbRes = await fbPlugin.execute({
               title: request.goal,

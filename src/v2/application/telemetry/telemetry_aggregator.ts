@@ -8,6 +8,8 @@ import {
   TelemetryTaskNode,
   TelemetryFileEvent,
   TelemetryUsageSummary,
+  TelemetryWorkerBriefing,
+  TelemetryTeamMessage,
 } from '../../contracts/itelemetry_aggregator';
 import { IEventStore, DomainEvent } from '../../contracts/ievent_store';
 import { ProjectLifecycleOrchestrator } from '../project/project_lifecycle_orchestrator';
@@ -18,6 +20,33 @@ import { ProviderRegistry } from '../providers/provider_registry';
 import { WorkerTerminalLog } from '../worker/worker_terminal_log';
 import { GitBranchCache } from '../../infrastructure/telemetry/git_branch_cache';
 import { TaskOutcomeProjector } from './task_outcome_projector';
+import { CollaborationEngine } from '../collaboration/collaboration_engine';
+
+const HIDDEN_REASONING_LINE = /<\/?think>|chain[- ]of[- ]thought|^\s*(analysis|reasoning)\s*:/i;
+
+function displayableTerminalLines(lines: string[]): string[] {
+  let insideHiddenBlock = false;
+  return lines.filter((line) => {
+    if (/<think>/i.test(line)) insideHiddenBlock = true;
+    const hidden = insideHiddenBlock || HIDDEN_REASONING_LINE.test(line);
+    if (/<\/think>/i.test(line)) insideHiddenBlock = false;
+    return !hidden;
+  });
+}
+
+function sanitizeProviderText(text?: string): string | undefined {
+  if (!text) return undefined;
+  const lines = displayableTerminalLines(text.split(/\r?\n/));
+  return lines.join('\n').trim() || undefined;
+}
+
+function extractExplicitReport(text?: string): { decision?: string; risks: string[]; needsCeoDecision: boolean } {
+  if (!text) return { risks: [], needsCeoDecision: false };
+  const decision = text.match(/^\s*DECISION:\s*(.+)$/im)?.[1]?.trim();
+  const risks = Array.from(text.matchAll(/^\s*RISK:\s*(.+)$/gim)).map((match) => match[1].trim());
+  const needsCeoDecision = /^\s*CEO_DECISION_REQUIRED:\s*true\s*$/im.test(text);
+  return { decision, risks, needsCeoDecision };
+}
 
 export class TelemetryAggregator implements ITelemetryAggregator {
   private activeRuntimeProviderId = 'plugin-claude-code';
@@ -34,7 +63,8 @@ export class TelemetryAggregator implements ITelemetryAggregator {
     private providerRegistry?: ProviderRegistry,
     private terminalLog?: WorkerTerminalLog,
     gitBranchCache?: GitBranchCache,
-    private taskOutcomeProjector?: TaskOutcomeProjector
+    private taskOutcomeProjector?: TaskOutcomeProjector,
+    private collaborationEngine?: CollaborationEngine
   ) {
     this.gitBranchCache = gitBranchCache || new GitBranchCache();
     this.logMessage('INFO', '[Kernel] SE-OS v2.0 TelemetryAggregator initialized (ONLINE)');
@@ -53,10 +83,17 @@ export class TelemetryAggregator implements ITelemetryAggregator {
     this.events.unshift(event);
     if (this.events.length > 50) this.events.pop();
 
-    this.logMessage(
-      event.eventType.includes('Passed') || event.eventType.includes('Completed') ? 'SUCCESS' : 'INFO',
-      `[${event.actorId}] ${event.eventType} (${event.aggregateId})`
-    );
+    this.logMessage(this.severityForEventType(event.eventType), `[${event.actorId}] ${event.eventType} (${event.aggregateId})`);
+  }
+
+  // Without this, an event like CollaborationEngine's CollaborationStalled (see
+  // collaboration_engine.ts askQuestion()) reached this same log stream but was indistinguishable
+  // from routine INFO noise and could scroll out of the 100-line cap before anyone noticed a real
+  // worker-to-worker stall.
+  private severityForEventType(eventType: string): 'INFO' | 'WARN' | 'ERROR' | 'SUCCESS' {
+    if (/passed|completed|approved|repaired/i.test(eventType)) return 'SUCCESS';
+    if (/failed|blocked|rejected|stalled|conflict/i.test(eventType)) return 'WARN';
+    return 'INFO';
   }
 
   logMessage(level: 'INFO' | 'WARN' | 'ERROR' | 'SUCCESS', message: string): void {
@@ -151,8 +188,8 @@ export class TelemetryAggregator implements ITelemetryAggregator {
           workerName: w.name,
           providerName: runtimeProviders.find((p) => p.id === w.assignedProviderId)?.name || w.assignedProviderId || 'unassigned',
           prompt: execution?.goal || lastEntry?.goal || '',
-          finalResponse: lastEntry?.responseSnippet,
-          streamingOutput: this.terminalLog?.readTail(w.id, 8) || [],
+          finalResponse: sanitizeProviderText(lastEntry?.responseSnippet),
+          streamingOutput: displayableTerminalLines(this.terminalLog?.readTail(w.id, 8) || []),
           durationMs: lastEntry?.durationMs ?? (execution ? Date.now() - new Date(execution.startedAt).getTime() : 0),
           tokenUsage: w.tokenUsageTotal,
           tokenUsageDetails: w.tokenUsageDetails,
@@ -161,6 +198,50 @@ export class TelemetryAggregator implements ITelemetryAggregator {
           startedAt: execution?.startedAt || new Date().toISOString(),
         };
       });
+
+    const collaborationMessages = this.collaborationEngine?.listRecentMessages(50) || [];
+    const workerNames = new Map(allWorkers.map((worker) => [worker.id, worker.name]));
+    const teamDiscussion: TelemetryTeamMessage[] = collaborationMessages.map((message) => ({
+      id: message.id,
+      senderId: message.senderId,
+      senderName: workerNames.get(message.senderId) || message.senderId,
+      recipientId: message.recipientId,
+      recipientName: message.recipientId ? workerNames.get(message.recipientId) || message.recipientId : undefined,
+      messageType: message.messageType,
+      summary: message.summary,
+      taskId: message.taskId,
+      timestamp: message.timestamp,
+    }));
+
+    const workerBriefings: TelemetryWorkerBriefing[] = allWorkers.map((worker) => {
+      const execution = worker.activeExecution;
+      const lastEntry = worker.history[0];
+      const workerMessages = collaborationMessages.filter(
+        (message) => message.senderId === worker.id || message.recipientId === worker.id
+      );
+      const riskMessage = workerMessages.find((message) =>
+        message.messageType === 'BLOCKER' || message.messageType === 'WARNING' || message.messageType === 'FAILURE'
+      );
+      const latestMessage = workerMessages[0];
+      const latestReport = sanitizeProviderText(lastEntry?.responseSnippet);
+      const explicitReport = extractExplicitReport(latestReport);
+      const phase: TelemetryWorkerBriefing['phase'] = execution
+        ? 'EXECUTING'
+        : lastEntry?.outcome || 'IDLE';
+
+      return {
+        workerId: worker.id,
+        workerName: worker.name,
+        role: worker.role,
+        phase,
+        currentIntent: execution?.goal,
+        latestReport,
+        decision: explicitReport.decision,
+        risks: [...explicitReport.risks, ...(riskMessage ? [riskMessage.summary] : [])],
+        collaborationSummary: latestMessage?.summary,
+        needsCeoDecision: explicitReport.needsCeoDecision || workerMessages.some((message) => message.payload?.needsCeoDecision === true),
+      };
+    });
 
     const fileEvents: TelemetryFileEvent[] = allWorkers
       .flatMap((w) =>
@@ -261,6 +342,8 @@ export class TelemetryAggregator implements ITelemetryAggregator {
       tasks,
       workers,
       aiSessions,
+      workerBriefings,
+      teamDiscussion,
       fileEvents,
       verification: lastVerification,
       usage,

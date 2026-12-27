@@ -1,4 +1,4 @@
-import { ClaudeSession } from './claude_session';
+import { ClaudeSession } from './claude_session.ts';
 
 export interface KernelExecutionResult {
   taskId: string;

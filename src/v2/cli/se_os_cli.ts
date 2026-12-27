@@ -9,12 +9,14 @@ import {
 import { WorkspaceRetentionService, WorkspaceRetentionCandidate } from '../application/workspace/workspace_retention_service.js';
 import React from 'react';
 import { PhysicalTerminalLauncher } from '../infrastructure/dashboard/physical_terminal_launcher.js';
+import { TelemetryHttpServer } from '../infrastructure/dashboard/telemetry_http_server.js';
 
 export type SeOsCliProviderOverrides = DefaultProviderOverrides;
 
 export class SeOsCli {
   private kernel = new Kernel();
   private attachedPlugins = new Map<string, string>();
+  private telemetryHttpServer?: TelemetryHttpServer;
 
   constructor(private providerOverrides?: SeOsCliProviderOverrides) {}
 
@@ -183,9 +185,24 @@ export class SeOsCli {
   }
 
   async mergePrepare(taskId: string, worktreeId: string = 'wt-01'): Promise<void> {
-    const plan = this.kernel.getMergeEngine().prepareMergePlan(taskId, worktreeId, `feature/mission-01/bob`, 'master');
+    const manager = this.kernel.getWorkspaceEngine().getGitWorktreeManager();
+    const worktree = manager.getWorktree(worktreeId);
+    if (!worktree) {
+      console.log(`✖ No registered worktree '${worktreeId}' — run '/worktree create' first (see 'worktreeList').`);
+      return;
+    }
+
+    // Real, non-mutating dry-run merge check (git merge-tree) — never a hardcoded branch name or
+    // an empty, unverified conflicts list. See ADR-0018.
+    const { conflicts, error } = manager.checkMergeConflicts(worktreeId);
+    if (error) {
+      console.log(`✖ Could not verify mergeability of worktree '${worktreeId}': ${error}`);
+      return;
+    }
+
+    const plan = this.kernel.getMergeEngine().prepareMergePlan(taskId, worktreeId, worktree.branchName, manager.getBaseBranch(), conflicts);
     this.kernel.getMergeQueue().enqueue(taskId, worktreeId);
-    console.log(`✔ Prepared dry-run merge plan for task ${taskId} (Can Merge: ${plan.canMerge})`);
+    console.log(`✔ Prepared dry-run merge plan for task ${taskId} (Can Merge: ${plan.canMerge}${conflicts.length ? `, ${conflicts.length} real conflict(s) found` : ''})`);
   }
 
   async workersMessages(): Promise<void> {
@@ -837,10 +854,14 @@ export class SeOsCli {
   // ─── Mission Control Dashboard CLI ───────────────────────────────────
 
   async dashboardLaunch(): Promise<void> {
+    if (!this.kernel.isReady()) await this.boot('./company.json');
+    this.telemetryHttpServer = this.telemetryHttpServer || new TelemetryHttpServer(this.kernel.getTelemetryAggregator());
+    const configuredPort = Number(process.env.SE_OS_TELEMETRY_PORT || 4317);
+    const started = await this.telemetryHttpServer.start(Number.isFinite(configuredPort) ? configuredPort : 4317);
     console.log(`[SE-OS Mission Control Dashboard]`);
     console.log(`  - Single-Screen HUD: ./dashboard/index.html`);
     console.log(`  - Tech Stack: React 18 + Vite + TypeScript + TailwindCSS`);
-    console.log(`  - Status: Telemetry Service Connected (runtime status shown in TUI)`);
+    console.log(`  - Status: ${started ? `Live telemetry API: ${this.telemetryHttpServer.getUrl()}` : 'Live telemetry API could not bind to the configured local port'}`);
   }
 
   async shutdown(): Promise<void> {
@@ -849,11 +870,12 @@ export class SeOsCli {
     if (!preserve) {
       await PhysicalTerminalLauncher.closeAll().catch(() => {});
     }
+    await this.telemetryHttpServer?.stop();
+    this.telemetryHttpServer = undefined;
     await this.kernel.shutdown();
     console.log(`✔ Company workforce shutdown complete.`);
   }
 }
-
 
 
 

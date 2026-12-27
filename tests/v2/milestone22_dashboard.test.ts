@@ -23,30 +23,23 @@ describe('SE-OS v2.0 Milestone 22 — Mission Control Dashboard Suite', () => {
 
   // ─── 1. Dashboard State Model Integrity ───────────────────────────
 
-  it('should initialize complete DashboardState telemetry matching SE-OS backend models', () => {
+  it('should remain honest when no live telemetry endpoint is configured', () => {
     const state: DashboardState = SeOsApiService.fetchDashboardState();
 
-    expect(state.projectId).toBeDefined();
-    expect(state.businessGoal).toContain('REST API');
-    expect(state.tasks.length).toBe(6);
-    expect(state.workers.length).toBe(3);
-    expect(state.aiSessions.length).toBe(3);
-    expect(state.eventStream.length).toBeGreaterThan(0);
-    expect(state.fileChanges.length).toBeGreaterThan(0);
-    expect(state.systemConsoleLogs.length).toBeGreaterThan(0);
-    expect(state.verification.qualityScore).toBe(100);
+    expect(state.dataSource).toBe('UNAVAILABLE');
+    expect(state.systemHealth.kernelStatus).toBe('OFFLINE');
+    expect(state.tasks).toEqual([]);
+    expect(state.workers).toEqual([]);
+    expect(state.aiSessions).toEqual([]);
+    expect(state.workerBriefings).toEqual([]);
+    expect(state.teamDiscussion).toEqual([]);
   });
 
   // ─── 2. AI Session Monitor Data Structure ──────────────────────────
 
-  it('should format AI session data with streaming output and provider neutrality', () => {
+  it('should not claim a live AI session without a real telemetry response', () => {
     const state: DashboardState = SeOsApiService.fetchDashboardState();
-    const claudeSession = state.aiSessions.find((s) => s.providerName.includes('Claude Code'));
-
-    expect(claudeSession).toBeDefined();
-    expect(claudeSession?.streamingOutput.length).toBeGreaterThan(0);
-    expect(claudeSession?.tokenUsage).toBeGreaterThan(0);
-    expect(claudeSession?.status).toBe('STREAMING');
+    expect(state.aiSessions).toHaveLength(0);
   });
 
   // ─── 3. Dashboard Web Files Structure ──────────────────────────────

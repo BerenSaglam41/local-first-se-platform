@@ -5,6 +5,8 @@ import { TmuxIntegration } from '../../src/v2/infrastructure/dashboard/tmux_inte
 import { DefaultMissionPlanningStrategy } from '../../src/v2/application/missions/default_mission_planning_strategy';
 import { WorkerTerminalLog } from '../../src/v2/application/worker/worker_terminal_log';
 import * as fs from 'fs';
+import * as os from 'os';
+import * as path from 'path';
 import { spawnSync, execSync } from 'child_process';
 import {
   createSafeTestProviderOverrides,
@@ -213,7 +215,9 @@ describe('SE-OS v2.0 Milestone 28 — Multi-Provider Workforce Suite', () => {
 
   (tmuxAvailable ? it : it.skip)('should really create a tmux session and window tailing the worker log', async () => {
     const uniqueSession = `se-os-test-${Date.now()}`;
-    const log = new WorkerTerminalLog();
+    // Isolated dir — never write to the real ./.se_workspaces/logs default, which is the same
+    // path PhysicalTerminalLauncher tails in a live run (see kernel.ts's own test isolation).
+    const log = new WorkerTerminalLog(path.join(os.tmpdir(), `se-os-test-tmux-logs-${Date.now()}`));
     log.writeLine('emp-test-tmux', 'hello from a real test');
 
     const tmux = new TmuxIntegration(uniqueSession, log);

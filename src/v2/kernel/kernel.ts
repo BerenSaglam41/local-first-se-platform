@@ -44,7 +44,26 @@ import { VerificationPipeline } from '../application/verification/verification_p
 import { TelemetryAggregator } from '../application/telemetry/telemetry_aggregator';
 import { TaskOutcomeProjector } from '../application/telemetry/task_outcome_projector';
 import * as fs from 'fs';
+import * as path from 'path';
+import * as os from 'os';
 import { SqliteWorkforceRepository } from '../infrastructure/storage/sqlite_workforce_repository';
+
+// Jest suites that call kernel.boot() (e.g. reliability tests dispatching through fake CLI
+// spawners) write real stdout/stderr through the same WorkerTerminalLog production uses by
+// default (./.se_workspaces/logs/<workerId>.log) — the exact files PhysicalTerminalLauncher tails
+// in a live run. Without isolation, a test run leaves fake fixture text (and fake JSON "results")
+// permanently appended under real worker ids like emp-charlie/emp-eve, so the next time someone
+// opens the real physical terminals they see stale test output mixed with genuine activity. One
+// temp dir per test process (not per boot() call) mirrors how a real machine keeps terminal
+// history across a single process's restarts, while never touching the real on-disk path.
+let testWorkerTerminalLogDir: string | undefined;
+function resolveWorkerTerminalLogBaseDir(): string | undefined {
+  if (process.env.NODE_ENV !== 'test') return undefined;
+  if (!testWorkerTerminalLogDir) {
+    testWorkerTerminalLogDir = fs.mkdtempSync(path.join(os.tmpdir(), 'se-os-test-worker-logs-'));
+  }
+  return testWorkerTerminalLogDir;
+}
 
 export class Kernel implements IKernel {
   private container = new DIContainer();
@@ -81,13 +100,16 @@ export class Kernel implements IKernel {
     const pluginRegistry = new PluginRegistry();
     const pluginManager = new RuntimePluginManager();
     const workerStore = new WorkerStore();
-    const workerTerminalLog = new WorkerTerminalLog();
+    const workerTerminalLog = new WorkerTerminalLog(resolveWorkerTerminalLogBaseDir());
     const supervisor = new LocalProcessSupervisor(workerStore, eventStore, workerTerminalLog);
     const workerLifecyclePolicy = new WorkerLifecyclePolicy(supervisor, workerStore);
     const telemetry = new TelemetryService();
     const contextCompiler = new ContextCompiler(sharedMemory, eventStore);
     const workspaceEngine = new WorkspaceEngine('./.se_workspaces', eventStore);
     const collaborationEngine = new CollaborationEngine(companyBus, eventStore, sharedMemory, workforceRepository);
+    // Jest suites intentionally use the shared default DB path but must not inherit a developer's
+    // prior company conversation. Real production restarts hydrate persisted collaboration state.
+    if (process.env.NODE_ENV !== 'test') await collaborationEngine.hydrate();
 
     const verificationEngine = new VerificationEngine(
       { enableBuild: true, enableTests: true, enableLint: true, enableTypeCheck: true, minCoveragePercent: 80 },
@@ -142,7 +164,8 @@ export class Kernel implements IKernel {
       providerRegistry,
       workerTerminalLog,
       undefined,
-      taskOutcomeProjector
+      taskOutcomeProjector,
+      collaborationEngine
     );
 
     supervisor.startSupervision();
@@ -216,11 +239,20 @@ export class Kernel implements IKernel {
   }
 
   private loadDefaultWorkforce(supervisor: LocalProcessSupervisor): void {
-    supervisor.spawnWorker({ id: 'emp-alice', name: 'Alice', role: 'Planner / Architect', department: 'Architecture', skills: ['architecture', 'planning', 'brainstorming', 'define-goal', 'writing-plans', 'security-threat-model'], cliProfilePath: process.env.SEOS_ALICE_PROFILE, executable: process.execPath, args: ['-e', 'setInterval(() => {}, 1000)'], tmuxPaneIndex: 1 });
-    supervisor.spawnWorker({ id: 'emp-bob', name: 'Bob', role: 'Software Engineer', department: 'Backend', skills: ['software engineering', 'backend', 'TDD', 'systematic debugging', 'refactoring', 'test-driven-development', 'caveman'], cliProfilePath: process.env.SEOS_BOB_PROFILE, executable: process.execPath, args: ['-e', 'setInterval(() => {}, 1000)'], tmuxPaneIndex: 2 });
-    supervisor.spawnWorker({ id: 'emp-charlie', name: 'Charlie', role: 'Security & Reliability Engineer', department: 'QA', skills: ['security', 'reliability', 'threat modeling', 'static analysis', 'verification', 'code_review', 'security-best-practices', 'security-threat-model', 'caveman'], cliProfilePath: process.env.SEOS_CHARLIE_PROFILE, executable: process.execPath, args: ['-e', 'setInterval(() => {}, 1000)'], tmuxPaneIndex: 3 });
-    supervisor.spawnWorker({ id: 'emp-diana', name: 'Diana', role: 'QA & Accessibility Engineer', department: 'QA', skills: ['QA', 'testing', 'Playwright', 'accessibility', 'screenshot', 'Impeccable', 'impeccable', 'playwright', 'caveman'], cliProfilePath: process.env.SEOS_DIANA_PROFILE, executable: process.execPath, args: ['-e', 'setInterval(() => {}, 1000)'], tmuxPaneIndex: 4 });
-    supervisor.spawnWorker({ id: 'emp-eve', name: 'Eve', role: 'Research & Release Verification Engineer', department: 'Research', skills: ['research', 'dependency analysis', 'release verification', 'DevOps', 'verification-before-completion', 'app-analytics', 'caveman'], cliProfilePath: process.env.SEOS_EVE_PROFILE, executable: process.execPath, args: ['-e', 'setInterval(() => {}, 1000)'], tmuxPaneIndex: 5 });
+    // 'security-threat-model' intentionally lives only on Charlie's list below — Alice used to
+    // carry it too, which let WorkerStore.findBySkill() route a QUESTION_FOR security question to
+    // whichever of the two happened to be idle, instead of always reaching the actual security
+    // specialist.
+    supervisor.spawnWorker({ id: 'emp-alice', name: 'Alice', role: 'Planner / Architect', department: 'Architecture', skills: ['architecture', 'planning', 'brainstorming', 'define-goal', 'writing-plans'], cliProfilePath: process.env.SEOS_ALICE_PROFILE, executable: process.execPath, args: ['-e', 'setInterval(() => {}, 1000)'], tmuxPaneIndex: 1 });
+    const bob = supervisor.spawnWorker({ id: 'emp-bob', name: 'Bob', role: 'Software Engineer', department: 'Backend', skills: ['software engineering', 'backend', 'TDD', 'systematic debugging', 'refactoring', 'test-driven-development'], cliProfilePath: process.env.SEOS_BOB_PROFILE, executable: process.execPath, args: ['-e', 'setInterval(() => {}, 1000)'], tmuxPaneIndex: 2 });
+    const charlie = supervisor.spawnWorker({ id: 'emp-charlie', name: 'Charlie', role: 'Security & Reliability Engineer', department: 'QA', skills: ['security', 'reliability', 'threat modeling', 'static analysis', 'verification', 'code_review', 'security-best-practices', 'security-threat-model'], cliProfilePath: process.env.SEOS_CHARLIE_PROFILE, executable: process.execPath, args: ['-e', 'setInterval(() => {}, 1000)'], tmuxPaneIndex: 3 });
+    // Role text matches worker_specialty_profiles.ts's PROFILES.diana SPECIALTY line verbatim, the
+    // same way every other worker's role already does — it used to say the shorter "QA &
+    // Accessibility Engineer" here while the profile briefing sent to the LLM said something else.
+    const diana = supervisor.spawnWorker({ id: 'emp-diana', name: 'Diana', role: 'QA, Accessibility & Visual Verification Engineer', department: 'QA', skills: ['QA', 'testing', 'Playwright', 'accessibility', 'screenshot', 'Impeccable', 'impeccable', 'playwright'], cliProfilePath: process.env.SEOS_DIANA_PROFILE, executable: process.execPath, args: ['-e', 'setInterval(() => {}, 1000)'], tmuxPaneIndex: 4 });
+    const eve = supervisor.spawnWorker({ id: 'emp-eve', name: 'Eve', role: 'Research & Release Verification Engineer', department: 'Research', skills: ['research', 'dependency analysis', 'release verification', 'DevOps', 'verification-before-completion', 'app-analytics'], cliProfilePath: process.env.SEOS_EVE_PROFILE, executable: process.execPath, args: ['-e', 'setInterval(() => {}, 1000)'], tmuxPaneIndex: 5 });
+    // Output-style preference, not a routable capability — see the warning on Worker.skills.
+    for (const worker of [bob, charlie, diana, eve]) worker.compactOutput = true;
   }
 
   /**

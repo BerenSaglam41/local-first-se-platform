@@ -9,6 +9,22 @@
 module.exports = {
   preset: 'ts-jest',
   testEnvironment: 'node',
+  // plugins/claude-cli's real entry point (dynamically imported by DynamicPluginLoader — the
+  // same code path both production and tests exercise) needs explicit .ts extensions on its
+  // relative imports for real Node ESM/native-TS execution to resolve them at all. ts-jest's
+  // default compile of that same file otherwise rejects them (TS5097: "can only end with a '.ts'
+  // extension when allowImportingTsExtensions is enabled"). `noEmit: true` here is required
+  // alongside it (TypeScript enforces the pairing) and is safe: it only affects ts-jest's own
+  // in-memory compile for tests, never the project's real `tsc -p .` build (a separate invocation
+  // against the unmodified root tsconfig.json, which still emits dist/ normally).
+  transform: {
+    '^.+\\.tsx?$': ['ts-jest', {
+      tsconfig: {
+        allowImportingTsExtensions: true,
+        noEmit: true,
+      },
+    }],
+  },
   testMatch: ['**/tests/**/*.test.ts'],
   testPathIgnorePatterns: ['/node_modules/', '<rootDir>/tests/vfs_slicer\\.test\\.ts$'],
   modulePathIgnorePatterns: ['<rootDir>/.se_workspaces/'],
