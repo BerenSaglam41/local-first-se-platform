@@ -14,7 +14,7 @@ export const WorkerFleetPanel: React.FC<WorkerFleetPanelProps> = ({
   onSelectWorker,
 }) => {
   return (
-    <div className="panel-card p-3 rounded-lg flex flex-col h-full">
+    <div className="panel-card p-3 rounded-lg flex flex-col h-full min-h-0">
       <div className="flex items-center justify-between border-b border-white/[0.06] pb-2 mb-2">
         <div className="flex items-center gap-2 font-mono text-xs text-slate-200">
           <Users className="w-3.5 h-3.5 text-emerald-400" />
@@ -25,7 +25,7 @@ export const WorkerFleetPanel: React.FC<WorkerFleetPanelProps> = ({
         </span>
       </div>
 
-      <div className="flex-1 overflow-y-auto space-y-2 pr-1 font-mono">
+      <div className="flex-1 min-h-0 overflow-y-auto space-y-2 pr-1 font-mono">
         {workers.map((worker) => {
           const isSelected = selectedWorkerId === worker.id;
           const isExecuting = worker.status === 'EXECUTING' || worker.status === 'REASONING';

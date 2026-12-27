@@ -1,3 +1,5 @@
+declare const __SE_OS_API_URL__: string;
+
 import { DashboardState } from '../types/dashboard';
 
 /**
@@ -50,7 +52,7 @@ export class SeOsApiService {
 
   static async fetchLiveDashboardState(): Promise<DashboardState> {
     const endpoint = (globalThis as any).__SE_OS_API_URL
-      || (typeof process !== 'undefined' ? process.env?.VITE_SE_OS_API_URL : undefined)
+      || (typeof __SE_OS_API_URL__ !== 'undefined' ? __SE_OS_API_URL__ : undefined)
       || 'http://127.0.0.1:4317/api/telemetry';
     try {
       const response = await fetch(endpoint, { headers: { Accept: 'application/json' } });

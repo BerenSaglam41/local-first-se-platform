@@ -8,7 +8,7 @@ interface WorkspaceChangesPanelProps {
 
 export const WorkspaceChangesPanel: React.FC<WorkspaceChangesPanelProps> = ({ fileChanges }) => {
   return (
-    <div className="panel-card p-3 rounded-lg flex flex-col h-full">
+    <div className="panel-card p-3 rounded-lg flex flex-col h-full min-h-0">
       <div className="flex items-center justify-between border-b border-white/[0.06] pb-2 mb-2 font-mono text-xs">
         <div className="flex items-center gap-2">
           <GitCommit className="w-3.5 h-3.5 text-cyan-400" />
@@ -19,7 +19,7 @@ export const WorkspaceChangesPanel: React.FC<WorkspaceChangesPanelProps> = ({ fi
         </span>
       </div>
 
-      <div className="flex-1 overflow-y-auto space-y-2 pr-1 font-mono text-[11px]">
+      <div className="flex-1 min-h-0 overflow-y-auto space-y-2 pr-1 font-mono text-[11px]">
         {fileChanges.map((change, idx) => {
           const isCreated = change.status === 'CREATED';
           const isModified = change.status === 'MODIFIED';

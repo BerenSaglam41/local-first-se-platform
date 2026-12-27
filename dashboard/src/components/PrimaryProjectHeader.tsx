@@ -39,7 +39,7 @@ export const PrimaryProjectHeader: React.FC<PrimaryProjectHeaderProps> = ({
             </div>
             {/* Primary Large Typography */}
             <h1 className="text-xl md:text-2xl font-extrabold text-slate-100 tracking-tight mt-0.5">
-              "{businessGoal}"
+              {businessGoal || "No active project"}
             </h1>
           </div>
         </div>
@@ -61,7 +61,7 @@ export const PrimaryProjectHeader: React.FC<PrimaryProjectHeaderProps> = ({
 
             <div className="flex justify-between items-center text-[10px] font-mono text-slate-500">
               <span>ESTIMATED REMAINING: {estimatedCompletionMinutes} MIN</span>
-              <span>PARALLEL BATCHES: ACTIVE</span>
+              <span>{isExecuting ? "EXECUTING" : "NO ACTIVE EXECUTION"}</span>
             </div>
           </div>
 

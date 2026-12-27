@@ -71,9 +71,9 @@ export const App: React.FC = () => {
         />
 
         {/* 3. SECONDARY AREA (4 Equal Panels) */}
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-3 flex-1 min-h-[340px]">
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-3 flex-1 min-h-0 overflow-hidden">
           {/* Panel 1: Mission Graph (DAG) */}
-          <div className="h-full">
+          <div className="h-full min-h-0 overflow-hidden">
             <MissionDagGraph
               tasks={state.tasks}
               selectedTaskId={selectedTaskId}
@@ -82,7 +82,7 @@ export const App: React.FC = () => {
           </div>
 
           {/* Panel 2: Worker Fleet */}
-          <div className="h-full">
+          <div className="h-full min-h-0 overflow-hidden">
             <WorkerFleetPanel
               workers={state.workers}
               selectedWorkerId={selectedWorkerId}
@@ -91,7 +91,7 @@ export const App: React.FC = () => {
           </div>
 
           {/* Panel 3: AI Session (Cursor AI style for selected worker) */}
-          <div className="h-full">
+          <div className="h-full min-h-0 overflow-hidden">
             <AiSessionTerminal
               session={selectedAiSession}
               briefing={state.workerBriefings.find((briefing) => briefing.workerId === selectedWorker?.id)}
@@ -100,7 +100,7 @@ export const App: React.FC = () => {
           </div>
 
           {/* Panel 4: Live Events */}
-          <div className="h-full">
+          <div className="h-full min-h-0 overflow-hidden">
             <LiveEventStream events={state.eventStream} />
           </div>
         </div>
@@ -108,17 +108,17 @@ export const App: React.FC = () => {
         {/* 4. BOTTOM AREA (3 Equal Columns) */}
         <div className="grid grid-cols-1 md:grid-cols-3 gap-3 h-[180px] shrink-0">
           {/* Column 1: Workspace Changes (Git-style) */}
-          <div className="h-full">
+          <div className="h-full min-h-0 overflow-hidden">
             <WorkspaceChangesPanel fileChanges={state.fileChanges} />
           </div>
 
           {/* Column 2: Verification Checklist */}
-          <div className="h-full">
+          <div className="h-full min-h-0 overflow-hidden">
             <VerificationChecklistPanel verification={state.verification} />
           </div>
 
           {/* Column 3: System Console Terminal */}
-          <div className="h-full">
+          <div className="h-full min-h-0 overflow-hidden">
             <SystemConsoleTerminal logs={state.systemConsoleLogs} />
           </div>
         </div>

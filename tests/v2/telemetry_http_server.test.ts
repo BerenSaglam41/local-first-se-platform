@@ -16,6 +16,10 @@ describe('live telemetry HTTP endpoint', () => {
       workerBriefings: [],
       teamDiscussion: [],
     }));
+    const allowed = await fetch(server.getUrl()!, { headers: { Origin: 'http://127.0.0.1:3000' } });
+    expect(allowed.headers.get('access-control-allow-origin')).toBe('http://127.0.0.1:3000');
+    const denied = await fetch(server.getUrl()!, { headers: { Origin: 'https://example.com' } });
+    expect(denied.status).toBe(403);
     await server.stop();
   });
 });

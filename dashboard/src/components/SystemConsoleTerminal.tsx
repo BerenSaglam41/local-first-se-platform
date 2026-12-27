@@ -7,10 +7,10 @@ interface SystemConsoleTerminalProps {
 }
 
 export const SystemConsoleTerminal: React.FC<SystemConsoleTerminalProps> = ({ logs }) => {
-  const endRef = useRef<HTMLDivElement>(null);
+  const logRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    endRef.current?.scrollIntoView({ behavior: 'smooth' });
+    if (logRef.current) logRef.current.scrollTop = logRef.current.scrollHeight;
   }, [logs]);
 
   return (
@@ -25,7 +25,7 @@ export const SystemConsoleTerminal: React.FC<SystemConsoleTerminalProps> = ({ lo
         </span>
       </div>
 
-      <div className="flex-1 overflow-y-auto space-y-1 font-mono text-[11px] text-emerald-400/90 pr-1">
+      <div ref={logRef} className="flex-1 min-h-0 overflow-y-auto space-y-1 font-mono text-[11px] text-emerald-400/90 pr-1">
         {logs.map((log) => (
           <div key={log.id} className="flex items-start gap-2 leading-relaxed">
             <span className="text-slate-500 text-[10px]">{log.timestamp}</span>
@@ -34,7 +34,6 @@ export const SystemConsoleTerminal: React.FC<SystemConsoleTerminalProps> = ({ lo
             </span>
           </div>
         ))}
-        <div ref={endRef} />
       </div>
     </div>
   );

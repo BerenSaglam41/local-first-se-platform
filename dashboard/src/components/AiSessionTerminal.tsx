@@ -9,10 +9,10 @@ interface AiSessionTerminalProps {
 }
 
 export const AiSessionTerminal: React.FC<AiSessionTerminalProps> = ({ session, briefing, teamDiscussion = [] }) => {
-  const terminalEndRef = useRef<HTMLDivElement>(null);
+  const terminalRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    terminalEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+    if (terminalRef.current) terminalRef.current.scrollTop = terminalRef.current.scrollHeight;
   }, [session?.streamingOutput]);
 
   if (!session) {
@@ -72,7 +72,7 @@ export const AiSessionTerminal: React.FC<AiSessionTerminalProps> = ({ session, b
         </div>
 
         {/* Streaming Terminal (Warp / Cursor Style) */}
-        <div className="flex-1 terminal-box p-2.5 rounded border border-white/[0.06] overflow-y-auto space-y-1 font-mono text-[11px] text-slate-300 min-h-[120px]">
+        <div ref={terminalRef} className="flex-1 terminal-box p-2.5 rounded border border-white/[0.06] overflow-y-auto space-y-1 font-mono text-[11px] text-slate-300 min-h-[120px]">
           <div className="text-[10px] text-slate-500 pb-1 border-b border-white/[0.04] flex items-center justify-between">
             <span>RUNNING LOG ({session.providerName})</span>
             <span className="text-cyan-400">AUTO-SCROLL</span>
@@ -86,7 +86,6 @@ export const AiSessionTerminal: React.FC<AiSessionTerminalProps> = ({ session, b
               </span>
             </div>
           ))}
-          <div ref={terminalEndRef} />
         </div>
 
         {/* Tool Calls */}

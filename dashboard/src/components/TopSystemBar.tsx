@@ -39,8 +39,8 @@ export const TopSystemBar: React.FC<TopSystemBarProps> = ({
 
         <div className="flex items-center gap-1.5">
           <span className="text-slate-500">Kernel:</span>
-          <span className="text-emerald-400 font-semibold flex items-center gap-1">
-            <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
+          <span className={`${kernelStatus === 'ONLINE' ? 'text-emerald-400' : 'text-slate-400'} font-semibold flex items-center gap-1`}>
+            <span className={`w-1.5 h-1.5 rounded-full ${kernelStatus === 'ONLINE' ? 'bg-emerald-400 animate-pulse' : 'bg-slate-500'}`} />
             {kernelStatus}
           </span>
         </div>

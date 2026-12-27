@@ -44,6 +44,7 @@ export class SeOsCli {
     if (!this.kernel.isReady()) {
       await this.boot('./company.json');
     }
+    await this.dashboardLaunch();
     const telemetryAggregator = this.kernel.getTelemetryAggregator();
     const { render } = await import('ink');
     const { TuiApp } = await import('../ui/tui/tui_app.js');

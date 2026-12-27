@@ -7,7 +7,7 @@ export class TelemetryHttpServer {
   private server?: Server;
   private port?: number;
 
-  constructor(private telemetry: TelemetryAggregator, private allowedOrigins = new Set(['http://localhost:5173', 'http://127.0.0.1:5173', 'null'])) {}
+  constructor(private telemetry: TelemetryAggregator, private allowedOrigins = new Set(['http://localhost:3000', 'http://127.0.0.1:3000', 'http://localhost:5173', 'http://127.0.0.1:5173'])) {}
 
   async start(port: number = 4317, host = '127.0.0.1'): Promise<boolean> {
     if (this.server) return true;

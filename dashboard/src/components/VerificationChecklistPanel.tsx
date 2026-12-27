@@ -37,7 +37,7 @@ export const VerificationChecklistPanel: React.FC<VerificationChecklistPanelProp
           {verification.steps.map((step, idx) => (
             <div key={idx} className="flex items-center justify-between text-xs text-slate-300">
               <div className="flex items-center gap-2">
-                <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400" />
+                {step.passed ? <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400" /> : <XCircle className="w-3.5 h-3.5 text-red-400" />}
                 <span className="font-medium text-slate-200">{step.name.replace('Check', '')}</span>
               </div>
               <span className="text-[10px] text-slate-500">{step.durationMs}ms</span>
@@ -52,7 +52,7 @@ export const VerificationChecklistPanel: React.FC<VerificationChecklistPanelProp
           <span className="text-2xl font-extrabold text-teal-300 tracking-tight">
             {verification.qualityScore}
           </span>
-          <span className="text-[9px] text-emerald-400">PASSED 6/6</span>
+          <span className="text-[9px] text-emerald-400">PASSED {verification.passedStepsCount}/{verification.totalStepsCount}</span>
         </div>
       </div>
     </div>

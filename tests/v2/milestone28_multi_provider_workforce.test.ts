@@ -75,12 +75,14 @@ describe('SE-OS v2.0 Milestone 28 — Multi-Provider Workforce Suite', () => {
       new CliRuntimePlugin(
         { id: 'plugin-codex-cli', name: 'Codex CLI', command: 'codex', buildArgs: (p) => ['exec', p] },
         kernel.getEventStore(),
-        createFakeClaudeSpawner({ recorder: bobRecorder })
+        createFakeClaudeSpawner({ recorder: bobRecorder }),
+        new FakeCliDetector({ available: true, executablePath: '/fake/bin/agent', version: 'test' })
       ),
       new CliRuntimePlugin(
         { id: 'plugin-gemini-cli', name: 'Gemini CLI', command: 'gemini', buildArgs: (p) => ['-p', p] },
         kernel.getEventStore(),
-        createFakeClaudeSpawner({ recorder: charlieRecorder })
+        createFakeClaudeSpawner({ recorder: charlieRecorder }),
+        new FakeCliDetector({ available: true, executablePath: '/fake/bin/agent', version: 'test' })
       ),
     ]);
 
